@@ -6,7 +6,7 @@
 
 const char* WIFI_SSID = "5G";
 const char* WIFI_PASS = "123456780";
-const char* LARAVEL_API_URL = "http://10.70.25.146:8000/api/wifi-sensing";
+const char* LARAVEL_API_URL = "http://10.20.136.146:8000/api/wifi-sensing";
 
 // --- VARIABEL CSI ---
 const int MAX_SUBCARRIERS = 192;

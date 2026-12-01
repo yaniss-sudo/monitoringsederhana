@@ -14,7 +14,7 @@
 
 set -euo pipefail
 
-API_URL="http://10.70.25.146:8000/api/wifi-sensing"
+API_URL="http://10.20.136.146:8000/api/wifi-sensing"
 MODE="${1:-}"
 
 send() {
