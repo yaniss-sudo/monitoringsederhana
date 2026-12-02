@@ -68,6 +68,19 @@
                 <p id="esp-status-text" class="text-[11px] text-zinc-500 mt-0.5">Memeriksa status...</p>
             </div>
 
+            @php $navNodes = \App\Models\Node::orderBy('id')->get(); $navNodeId = \App\Models\Node::currentId(); @endphp
+            @if($navNodes->count())
+                <form method="POST" action="{{ route('nodes.select') }}" class="mb-4">
+                    @csrf
+                    <label for="node-select" class="label block mb-1">Node dipantau</label>
+                    <select id="node-select" name="node_id" onchange="this.form.submit()" class="w-full surface-well px-2 py-1.5 text-xs font-semibold">
+                        @foreach($navNodes as $n)
+                            <option value="{{ $n->id }}" @selected($n->id === $navNodeId)>{{ $n->name }}{{ $n->is_active ? '' : ' (nonaktif)' }}</option>
+                        @endforeach
+                    </select>
+                </form>
+            @endif
+
             <nav class="nav-scroll md:block md:space-y-1">
                 <a href="{{ route('home') }}" @if(request()->routeIs('home')) aria-current="page" @endif class="nav-link {{ request()->routeIs('home') ? 'active' : 'text-zinc-800' }} flex items-center gap-3 px-3 py-2.5 text-[13px] font-semibold">
                     <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V21h-6v-6H9v6H3V10.5z"/></svg>
@@ -101,6 +114,24 @@
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="square" d="M12 15a3 3 0 100-6 3 3 0 000 6zm7.4-3a7.5 7.5 0 00-.1-1l2.1-1.6-2-3.5-2.5 1a7.5 7.5 0 00-1.7-1l-.4-2.6h-4l-.4 2.6a7.5 7.5 0 00-1.7 1l-2.5-1-2 3.5 2.1 1.6a7.5 7.5 0 000 2l-2.1 1.6 2 3.5 2.5-1a7.5 7.5 0 001.7 1l.4 2.6h4l.4-2.6a7.5 7.5 0 001.7-1l2.5 1 2-3.5-2.1-1.6c.1-.3.1-.7.1-1z"/></svg>
                 <span>Configuration</span>
             </a>
+            @if(auth()->user()?->isAdmin())
+                <a href="{{ route('nodes.index') }}" class="nav-link {{ request()->routeIs('nodes.*') ? 'active' : 'text-zinc-800' }} flex items-center gap-3 px-3 py-2.5 rounded text-[13px] font-semibold mt-1">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M3 9h2m-2 6h2m14-6h2m-2 6h2M7 7h10v10H7z"/></svg>
+                    <span>Nodes (ESP32)</span>
+                </a>
+            @endif
+            @auth
+                <div class="mt-3 px-1 flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-semibold text-zinc-800 truncate">{{ auth()->user()->name }}</p>
+                        <p class="label">{{ auth()->user()->role }}</p>
+                    </div>
+                    <form method="POST" action="{{ route('logout') }}">
+                        @csrf
+                        <button type="submit" class="btn btn-quiet !px-2.5 !py-1">Keluar</button>
+                    </form>
+                </div>
+            @endauth
         </div>
     </aside>
 
@@ -112,6 +143,7 @@
             <!-- Top Global Status Bar -->
             <div class="surface-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
                 <div class="text-xs text-zinc-700 flex flex-wrap gap-x-4 gap-y-1">
+                    <span>Node: <strong class="text-zinc-950">{{ \App\Models\Node::current()?->name ?? 'Belum ada node' }}</strong></span>
                     <span>Profil: <strong class="text-zinc-950">{{ $globalCfg->profile_name ?? 'Belum diatur' }}</strong></span>
                     <span>Target: <strong class="text-zinc-950 mono">{{ $globalCfg->target_ssid ?? '5G' }} · CH {{ $globalCfg->channel ?? 6 }}</strong></span>
                 </div>
@@ -195,7 +227,7 @@
             }
 
             function labelFor(alert) {
-                return (CATEGORY_LABEL[alert.category] || alert.category) + (alert.severity === 'CRITICAL' ? ' · Kritis' : ' · Peringatan');
+                return (alert.node ? alert.node + ' · ' : '') + (CATEGORY_LABEL[alert.category] || alert.category) + (alert.severity === 'CRITICAL' ? ' · Kritis' : ' · Peringatan');
             }
 
             function renderPanel() {
@@ -206,12 +238,20 @@
                 panelList.replaceChildren(...history.slice(0, 30).map(a => {
                     const li = document.createElement('li');
                     li.className = 'p-3';
-                    li.innerHTML = `
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="font-semibold ${a.severity === 'CRITICAL' ? 'text-red-700' : 'text-amber-700'}">${labelFor(a)}</span>
-                            <span class="label">${a.time}</span>
-                        </div>
-                        <div class="text-zinc-700 mt-0.5">${a.details}${a.source_mac ? ' · ' + a.source_mac : ''}</div>`;
+                    // textContent (bukan innerHTML): isi alert berasal dari luar dan tidak boleh dianggap HTML.
+                    const row = document.createElement('div');
+                    row.className = 'flex items-center justify-between gap-2';
+                    const title = document.createElement('span');
+                    title.className = 'font-semibold ' + (a.severity === 'CRITICAL' ? 'text-red-700' : 'text-amber-700');
+                    title.textContent = labelFor(a);
+                    const tm = document.createElement('span');
+                    tm.className = 'label';
+                    tm.textContent = a.time;
+                    row.append(title, tm);
+                    const det = document.createElement('div');
+                    det.className = 'text-zinc-700 mt-0.5';
+                    det.textContent = a.details + (a.source_mac ? ' · ' + a.source_mac : '');
+                    li.append(row, det);
                     return li;
                 }));
             }

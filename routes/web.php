@@ -1,45 +1,67 @@
 <?php
 
 use App\Http\Controllers\AttackMonitorController;
+use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ConfigurationController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LogController;
 use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\NetworkSearchController;
+use App\Http\Controllers\NodeController;
 use App\Http\Controllers\SpeedTestController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', [DashboardController::class, 'home'])->name('home');
+// Login (tamu saja). Percobaan login dibatasi 5x/menit per IP+email.
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [AuthController::class, 'show'])->name('login');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login')->name('login.attempt');
+});
 
-// Search (WiFi AP Scanner & Target CRUD)
-Route::get('/search', [NetworkSearchController::class, 'index'])->name('search.index');
-Route::post('/search', [NetworkSearchController::class, 'store'])->name('search.store');
-Route::patch('/search/{network}/select', [NetworkSearchController::class, 'select'])->name('search.select');
-Route::delete('/search/{network}', [NetworkSearchController::class, 'destroy'])->name('search.destroy');
+Route::middleware('auth')->group(function () {
+    Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-// Monitoring (CSI Real-time Oscilloscope)
-Route::get('/monitoring', [MonitoringController::class, 'index'])->name('monitoring.index');
+    // Pilih node yang dilihat (berlaku untuk semua halaman kecuali Home)
+    Route::post('/node/select', [NodeController::class, 'select'])->name('nodes.select');
 
-// Test Speed (Diagnostics & Benchmark CRUD)
-Route::get('/test-speed', [SpeedTestController::class, 'index'])->name('speed.index');
-Route::post('/test-speed', [SpeedTestController::class, 'store'])->name('speed.store');
-Route::post('/test-speed/wan-probe', [SpeedTestController::class, 'wanProbe'])->name('speed.wan');
+    /* ---------- Halaman baca: admin dan viewer ---------- */
+    Route::get('/', [DashboardController::class, 'home'])->name('home');
+    Route::get('/search', [NetworkSearchController::class, 'index'])->name('search.index');
+    Route::get('/monitoring', [MonitoringController::class, 'index'])->name('monitoring.index');
+    Route::get('/test-speed', [SpeedTestController::class, 'index'])->name('speed.index');
+    Route::post('/test-speed', [SpeedTestController::class, 'store'])->name('speed.store');
+    Route::post('/test-speed/wan-probe', [SpeedTestController::class, 'wanProbe'])->name('speed.wan');
+    Route::get('/checking-attack', [AttackMonitorController::class, 'index'])->name('attack.index');
+    Route::get('/logs', [LogController::class, 'index'])->name('logs.index');
+    Route::get('/logs/export', [LogController::class, 'export'])->name('logs.export');
+    Route::get('/configuration', [ConfigurationController::class, 'index'])->name('configuration.index');
 
-// Checking Attack (WIDS Layer-2 DoS)
-Route::get('/checking-attack', [AttackMonitorController::class, 'index'])->name('attack.index');
-Route::post('/checking-attack', [AttackMonitorController::class, 'storeManualTest'])->name('attack.store');
-Route::patch('/checking-attack/{log}/resolve', [AttackMonitorController::class, 'resolve'])->name('attack.resolve');
+    /* ---------- Aksi ubah/hapus: hanya admin ---------- */
+    Route::middleware('admin')->group(function () {
+        // Search (WiFi AP Scanner & Target CRUD)
+        Route::post('/search', [NetworkSearchController::class, 'store'])->name('search.store');
+        Route::patch('/search/{network}/select', [NetworkSearchController::class, 'select'])->name('search.select');
+        Route::delete('/search/{network}', [NetworkSearchController::class, 'destroy'])->name('search.destroy');
 
-// Logs (Audit & Incident CRUD)
-Route::get('/logs', [LogController::class, 'index'])->name('logs.index');
-Route::get('/logs/export', [LogController::class, 'export'])->name('logs.export');
-Route::patch('/logs/{log}/toggle', [LogController::class, 'toggleStatus'])->name('logs.toggle');
-Route::delete('/logs/{log}', [LogController::class, 'destroy'])->name('logs.destroy');
-Route::delete('/logs', [LogController::class, 'purge'])->name('logs.purge');
+        // Checking Attack
+        Route::post('/checking-attack', [AttackMonitorController::class, 'storeManualTest'])->name('attack.store');
+        Route::patch('/checking-attack/{log}/resolve', [AttackMonitorController::class, 'resolve'])->name('attack.resolve');
 
-// Edit Configuration (Profile CRUD)
-Route::get('/configuration', [ConfigurationController::class, 'index'])->name('configuration.index');
-Route::post('/configuration', [ConfigurationController::class, 'store'])->name('configuration.store');
-Route::put('/configuration/{configuration}', [ConfigurationController::class, 'update'])->name('configuration.update');
-Route::patch('/configuration/{configuration}/activate', [ConfigurationController::class, 'activate'])->name('configuration.activate');
-Route::delete('/configuration/{configuration}', [ConfigurationController::class, 'destroy'])->name('configuration.destroy');
+        // Logs
+        Route::patch('/logs/{log}/toggle', [LogController::class, 'toggleStatus'])->name('logs.toggle');
+        Route::delete('/logs/{log}', [LogController::class, 'destroy'])->name('logs.destroy');
+        Route::delete('/logs', [LogController::class, 'purge'])->name('logs.purge');
+
+        // Edit Configuration
+        Route::post('/configuration', [ConfigurationController::class, 'store'])->name('configuration.store');
+        Route::put('/configuration/{configuration}', [ConfigurationController::class, 'update'])->name('configuration.update');
+        Route::patch('/configuration/{configuration}/activate', [ConfigurationController::class, 'activate'])->name('configuration.activate');
+        Route::delete('/configuration/{configuration}', [ConfigurationController::class, 'destroy'])->name('configuration.destroy');
+
+        // Manajemen node (token ESP32)
+        Route::get('/nodes', [NodeController::class, 'index'])->name('nodes.index');
+        Route::post('/nodes', [NodeController::class, 'store'])->name('nodes.store');
+        Route::post('/nodes/{node}/rotate', [NodeController::class, 'rotate'])->name('nodes.rotate');
+        Route::patch('/nodes/{node}/toggle', [NodeController::class, 'toggle'])->name('nodes.toggle');
+        Route::delete('/nodes/{node}', [NodeController::class, 'destroy'])->name('nodes.destroy');
+    });
+});

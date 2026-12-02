@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Configuration;
+use App\Models\Node;
 use App\Models\SecurityLog;
 use App\Models\WifiWave;
 use Illuminate\Http\Request;
@@ -11,9 +12,10 @@ class AttackMonitorController extends Controller
 {
     public function index()
     {
-        $config = Configuration::active();
-        $latestWave = WifiWave::latest('id')->first();
-        $attacks = SecurityLog::whereIn('category', [
+        $nid = Node::currentId();
+        $config = Configuration::activeFor($nid);
+        $latestWave = WifiWave::forNode($nid)->latest('id')->first();
+        $attacks = SecurityLog::forNode($nid)->whereIn('category', [
             'DEAUTH_FLOOD', 'BEACON_FLOOD', 'EVIL_TWIN_AP', 'PROBE_FLOOD', 'LINK_DEGRADATION'
         ])->latest()->take(25)->get();
 
@@ -24,11 +26,12 @@ class AttackMonitorController extends Controller
     {
         $data = $request->validate([
             'category'   => 'required|in:DEAUTH_FLOOD,BEACON_FLOOD,EVIL_TWIN_AP,PROBE_FLOOD',
-            'source_mac' => 'required|string|max:32',
+            'source_mac' => ['required', 'regex:/^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/'],
             'pkt_rate'   => 'required|integer|min:1',
         ]);
 
         SecurityLog::create([
+            'node_id'      => Node::currentId(),
             'category'     => $data['category'],
             'severity'     => 'CRITICAL',
             'metric_value' => "{$data['pkt_rate']} pkt/s",

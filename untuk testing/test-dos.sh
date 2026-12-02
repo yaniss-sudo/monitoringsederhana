@@ -15,12 +15,15 @@
 set -euo pipefail
 
 API_URL="http://10.20.136.146:8000/api/wifi-sensing"
+# Token node (menu Nodes di dasbor). Contoh: NODE_TOKEN=wids_xxx ./test-dos.sh baseline
+NODE_TOKEN="${NODE_TOKEN:?Set NODE_TOKEN dulu, mis. NODE_TOKEN=wids_xxx $0 baseline}"
 MODE="${1:-}"
 
 send() {
   local deauth="$1" probe="$2" rogue="$3" mac="$4"
   curl -s -o /dev/null -w "%{http_code}\n" -X POST "$API_URL" \
     -H "Content-Type: application/json" \
+    -H "Authorization: Bearer ${NODE_TOKEN}" \
     -d "{
       \"wave\": 1.1,
       \"threshold\": 3.87,

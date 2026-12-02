@@ -1,0 +1,80 @@
+@extends('layouts.app')
+
+@section('title', 'Nodes')
+
+@section('content')
+<div class="surface-card p-4">
+    <h1 class="page-title">Nodes (ESP32)</h1>
+    <p class="text-xs text-zinc-600 mt-1">Satu node = satu ESP32 di satu jaringan atau lokasi. Tiap node punya token sendiri untuk mengirim data ke server ini.</p>
+</div>
+
+@if(session('new_token'))
+    <div class="surface-card border-l-4 border-l-amber-600 p-4 space-y-2">
+        <p class="text-sm font-semibold text-zinc-950">Token untuk node “{{ session('new_token')['name'] }}”</p>
+        <p class="text-xs text-zinc-700">Salin sekarang dan tempel ke firmware (<span class="mono">NODE_TOKEN</span>). Token tidak disimpan dan tidak akan ditampilkan lagi.</p>
+        <div class="flex flex-wrap items-center gap-2">
+            <code id="new-token" class="surface-well mono text-xs px-3 py-2 break-all">{{ session('new_token')['token'] }}</code>
+            <button type="button" class="btn btn-quiet" onclick="navigator.clipboard.writeText(document.getElementById('new-token').textContent.trim()); this.textContent='Tersalin';">Salin</button>
+        </div>
+    </div>
+@endif
+
+<form method="POST" action="{{ route('nodes.store') }}" class="surface-card p-4 grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+    @csrf
+    <div>
+        <label for="n-name" class="label block mb-1">Nama node</label>
+        <input id="n-name" type="text" name="name" maxlength="100" required placeholder="Node Lab Jaringan" class="w-full surface-well px-3 py-2 text-xs">
+    </div>
+    <div>
+        <label for="n-loc" class="label block mb-1">Lokasi (opsional)</label>
+        <input id="n-loc" type="text" name="location" maxlength="150" placeholder="Lab Jaringan Komputer" class="w-full surface-well px-3 py-2 text-xs">
+    </div>
+    <button type="submit" class="btn">Tambah node</button>
+</form>
+
+<div class="surface-card overflow-x-auto">
+    <table class="data-table w-full text-xs">
+        <thead>
+            <tr>
+                <th>Node</th><th>Status</th><th>Data terakhir</th><th>IP terakhir</th><th>Insiden terbuka</th><th>Aksi</th>
+            </tr>
+        </thead>
+        <tbody>
+        @forelse($nodes as $n)
+            <tr>
+                <td>
+                    <div class="font-semibold text-zinc-950">{{ $n->name }}</div>
+                    <div class="label">{{ $n->location ?: 'Lokasi belum diisi' }}</div>
+                </td>
+                <td>
+                    <span class="badge {{ !$n->is_active ? 'badge-mute' : ($n->isOnline() ? 'badge-ok' : 'badge-crit') }}">
+                        {{ !$n->is_active ? 'Nonaktif' : ($n->isOnline() ? 'Online' : 'Offline') }}
+                    </span>
+                </td>
+                <td class="mono">{{ $n->last_seen_at?->format('d M H:i:s') ?? 'Belum pernah' }}</td>
+                <td class="mono">{{ $n->last_ip ?? '-' }}</td>
+                <td class="mono">{{ $n->open_incidents }}</td>
+                <td>
+                    <div class="flex flex-wrap gap-1.5">
+                        <form method="POST" action="{{ route('nodes.rotate', $n) }}" onsubmit="return confirm('Ganti token? ESP32 yang memakai token lama akan ditolak sampai firmware diperbarui.')">
+                            @csrf
+                            <button type="submit" class="btn btn-quiet">Ganti token</button>
+                        </form>
+                        <form method="POST" action="{{ route('nodes.toggle', $n) }}">
+                            @csrf @method('PATCH')
+                            <button type="submit" class="btn btn-quiet">{{ $n->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
+                        </form>
+                        <form method="POST" action="{{ route('nodes.destroy', $n) }}" onsubmit="return confirm('Hapus node ini beserta SELURUH datanya?')">
+                            @csrf @method('DELETE')
+                            <button type="submit" class="btn btn-danger">Hapus</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+        @empty
+            <tr><td colspan="6" class="label !text-sm p-4">Belum ada node. Tambahkan node pertama di atas.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+@endsection

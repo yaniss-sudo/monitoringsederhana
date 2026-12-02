@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Node;
 use App\Models\SecurityLog;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -10,7 +11,7 @@ class LogController extends Controller
 {
     private function filtered(Request $request)
     {
-        $query = SecurityLog::query()->latest();
+        $query = SecurityLog::query()->forNode(Node::currentId())->latest();
 
         if ($request->filled('category')) {
             $query->where('category', $request->category);
@@ -77,7 +78,8 @@ class LogController extends Controller
 
     public function purge()
     {
-        SecurityLog::truncate();
-        return redirect()->route('logs.index')->with('success', 'Seluruh riwayat log dibersihkan.');
+        // Hanya log milik node yang sedang dipilih, bukan seluruh node.
+        SecurityLog::forNode(Node::currentId())->delete();
+        return redirect()->route('logs.index')->with('success', 'Riwayat log node ini dibersihkan.');
     }
 }

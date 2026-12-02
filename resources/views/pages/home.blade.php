@@ -14,6 +14,49 @@
     </div>
 </div>
 
+<div class="surface-card p-5 md:p-6">
+    <div class="flex items-center justify-between border-b border-[#C9C9CE] pb-3 mb-4">
+        <h2 class="text-sm font-bold text-zinc-900">Status semua node</h2>
+        @if(auth()->user()?->isAdmin())
+            <a href="{{ route('nodes.index') }}" class="text-xs font-semibold underline">Kelola node</a>
+        @endif
+    </div>
+    @if($nodes->isEmpty())
+        <p class="label !text-sm">Belum ada node. Buat node pertama di menu Nodes (admin) atau lewat <span class="mono">php artisan wids:node-create</span>.</p>
+    @else
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            @foreach($nodes as $n)
+                <div class="surface-well p-4" data-node-id="{{ $n['id'] }}">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="text-sm font-bold text-zinc-950 truncate">{{ $n['name'] }}</div>
+                            <p class="label truncate">{{ $n['location'] ?: 'Lokasi belum diisi' }}</p>
+                        </div>
+                        <span data-role="badge" class="badge {{ !$n['active'] ? 'badge-mute' : ($n['online'] ? 'badge-ok' : 'badge-crit') }}">
+                            {{ !$n['active'] ? 'Nonaktif' : ($n['online'] ? 'Online' : 'Offline') }}
+                        </span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 mt-3 text-center">
+                        <div><div class="mono text-lg font-bold {{ $n['open'] > 0 ? 'text-amber-700' : 'text-zinc-950' }}">{{ $n['open'] }}</div><span class="label">Insiden terbuka</span></div>
+                        <div><div class="mono text-lg font-bold {{ $n['critical'] > 0 ? 'text-red-700' : 'text-zinc-950' }}">{{ $n['critical'] }}</div><span class="label">Kritis 24 jam</span></div>
+                        <div><div class="mono text-lg font-bold">{{ $n['rtt'] !== null ? round($n['rtt']) . ' ms' : '-' }}</div><span class="label">RTT gateway</span></div>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 mt-3">
+                        <p data-role="seen" class="label">{{ $n['seen'] ? 'Data terakhir: ' . $n['seen'] : 'Belum ada data masuk' }}</p>
+                        @if($n['motion'])<span class="badge badge-warn">Gerakan</span>@endif
+                    </div>
+                    <form method="POST" action="{{ route('nodes.select') }}" class="mt-3">
+                        @csrf
+                        <input type="hidden" name="node_id" value="{{ $n['id'] }}">
+                        <input type="hidden" name="to" value="monitoring">
+                        <button type="submit" class="btn btn-quiet w-full">Buka monitoring</button>
+                    </form>
+                </div>
+            @endforeach
+        </div>
+    @endif
+</div>
+
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
     <div class="surface-card p-4">
         <span class="label">Status ESP32</span>
@@ -95,3 +138,26 @@
     </ul>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    // Perbarui lencana online/offline kartu node tanpa memuat ulang halaman.
+    async function refresh() {
+        try {
+            const res = await fetch('/api/nodes/status');
+            const list = await res.json();
+            list.forEach(n => {
+                const card = document.querySelector('[data-node-id="' + n.id + '"]');
+                if (!card) return;
+                const badge = card.querySelector('[data-role="badge"]');
+                badge.className = 'badge ' + (!n.active ? 'badge-mute' : (n.online ? 'badge-ok' : 'badge-crit'));
+                badge.textContent = !n.active ? 'Nonaktif' : (n.online ? 'Online' : 'Offline');
+                card.querySelector('[data-role="seen"]').textContent = n.last_seen_text ? 'Data terakhir: ' + n.last_seen_text : 'Belum ada data masuk';
+            });
+        } catch (e) { /* abaikan; coba lagi pada putaran berikutnya */ }
+    }
+    setInterval(refresh, 4000);
+})();
+</script>
+@endpush

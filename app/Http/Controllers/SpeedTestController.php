@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Configuration;
+use App\Models\Node;
 use App\Models\SecurityLog;
 use App\Models\WifiWave;
 use Illuminate\Http\Request;
@@ -12,9 +13,10 @@ class SpeedTestController extends Controller
 {
     public function index()
     {
-        $config = Configuration::active();
-        $latestWave = WifiWave::latest('id')->first();
-        $history = SecurityLog::where('category', 'SPEED_TEST')->latest()->take(15)->get();
+        $nid = Node::currentId();
+        $config = Configuration::activeFor($nid);
+        $latestWave = WifiWave::forNode($nid)->latest('id')->first();
+        $history = SecurityLog::forNode($nid)->where('category', 'SPEED_TEST')->latest()->take(15)->get();
 
         return view('pages.test-speed', compact('config', 'latestWave', 'history'));
     }
@@ -45,14 +47,16 @@ class SpeedTestController extends Controller
         }
 
         // 3. Ambil telemetri link lokal ESP32 terbaru
-        $latestWave = WifiWave::latest('id')->first();
-        $espOnline = $latestWave && $latestWave->created_at->diffInSeconds(now()) <= 3;
+        $nid = Node::currentId();
+        $latestWave = WifiWave::forNode($nid)->latest('id')->first();
+        $espOnline = (bool) Node::current()?->isOnline() && $latestWave;
 
         $gwRtt      = $espOnline ? $latestWave->gateway_rtt : 0;
         $pktLoss    = $espOnline ? $latestWave->packet_loss : 100;
         $uploadKbps = $espOnline ? $latestWave->upload_kbps : 0;
 
         SecurityLog::create([
+            'node_id'      => $nid,
             'category'     => 'SPEED_TEST',
             'severity'     => ($downloadMbps < 2 || $pktLoss > 10) ? 'WARNING' : 'INFO',
             'metric_value' => "DL={$downloadMbps} Mbps | GW_RTT={$gwRtt}ms | Loss={$pktLoss}%",
@@ -79,6 +83,7 @@ class SpeedTestController extends Controller
         ]);
 
         SecurityLog::create([
+            'node_id'      => Node::currentId(),
             'category'     => 'SPEED_TEST',
             'severity'     => $data['latency_ms'] > 150 ? 'WARNING' : 'INFO',
             'metric_value' => "API_RTT={$data['latency_ms']}ms | Jitter={$data['jitter_ms']}ms",

@@ -5,8 +5,11 @@
 #include "lwip/inet.h"
 
 const char* WIFI_SSID = "5G";
-const char* WIFI_PASS = "123456780";
+const char* WIFI_PASS = "ISI_PASSWORD_WIFI";   // jangan commit/bagikan password asli
 const char* LARAVEL_API_URL = "http://10.20.136.146:8000/api/wifi-sensing";
+// Token node dari dasbor (menu Nodes) atau: php artisan wids:node-create "Node Lab"
+// Satu token per ESP32. Ganti token ini bila bocor (menu Nodes > Ganti token).
+const char* NODE_TOKEN = "ISI_TOKEN_NODE";
 
 // --- VARIABEL CSI ---
 const int MAX_SUBCARRIERS = 192;
@@ -280,6 +283,7 @@ void loop() {
       HTTPClient http;
       http.begin(LARAVEL_API_URL);
       http.addHeader("Content-Type", "application/json");
+      http.addHeader("Authorization", String("Bearer ") + NODE_TOKEN);
       http.addHeader("Connection", "close");
       http.setTimeout(500);
 
@@ -316,6 +320,8 @@ void loop() {
       } else {
         Serial.println("Gagal kirim: " + http.errorToString(httpCode));
       }
+      if (httpCode == 401) Serial.println("Token ditolak (401): cek NODE_TOKEN / status node di dasbor.");
+      if (httpCode == 429) Serial.println("Terlalu cepat (429): server membatasi laju kiriman.");
       http.end();
     }
   }

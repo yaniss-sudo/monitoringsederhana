@@ -3,14 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Models\Configuration;
+use App\Models\Node;
 use Illuminate\Http\Request;
 
 class ConfigurationController extends Controller
 {
     public function index()
     {
-        $configs = Configuration::orderByDesc('is_active')->latest()->get();
-        $activeConfig = Configuration::active();
+        $nid = Node::currentId();
+        $configs = Configuration::forNode($nid)->orderByDesc('is_active')->latest()->get();
+        $activeConfig = $configs->firstWhere('is_active', true) ?? $configs->first();
 
         return view('pages.configuration', compact('configs', 'activeConfig'));
     }
@@ -29,8 +31,10 @@ class ConfigurationController extends Controller
             'sampling_interval' => 'required|integer|min:5|max:5000',
         ]);
 
-        Configuration::query()->update(['is_active' => false]);
+        $nid = Node::currentId();
+        Configuration::forNode($nid)->update(['is_active' => false]);
         $data['is_active'] = true;
+        $data['node_id'] = $nid;
 
         Configuration::create($data);
 
@@ -58,7 +62,7 @@ class ConfigurationController extends Controller
 
     public function activate(Configuration $configuration)
     {
-        Configuration::query()->update(['is_active' => false]);
+        Configuration::forNode($configuration->node_id)->update(['is_active' => false]);
         $configuration->update(['is_active' => true]);
 
         return redirect()->route('configuration.index')->with('success', "Profil [{$configuration->profile_name}] diaktifkan.");
@@ -68,8 +72,8 @@ class ConfigurationController extends Controller
     {
         $configuration->delete();
 
-        if (!Configuration::where('is_active', true)->exists()) {
-            Configuration::latest()->first()?->update(['is_active' => true]);
+        if (!Configuration::forNode($configuration->node_id)->where('is_active', true)->exists()) {
+            Configuration::forNode($configuration->node_id)->latest()->first()?->update(['is_active' => true]);
         }
 
         return redirect()->route('configuration.index')->with('success', 'Profil konfigurasi dihapus.');

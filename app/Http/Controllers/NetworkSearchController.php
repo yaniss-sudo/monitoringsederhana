@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Configuration;
+use App\Models\Node;
 use App\Models\TargetNetwork;
 use Illuminate\Http\Request;
 
@@ -11,7 +12,7 @@ class NetworkSearchController extends Controller
     public function index()
     {
         $networks = TargetNetwork::orderByDesc('is_target')->orderByDesc('rssi')->get();
-        $activeConfig = Configuration::active();
+        $activeConfig = Configuration::activeFor(Node::currentId());
 
         return view('pages.search', compact('networks', 'activeConfig'));
     }
@@ -19,8 +20,8 @@ class NetworkSearchController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'ssid'     => 'required|string|max:64',
-            'bssid'    => 'required|string|max:32',
+            'ssid'     => 'required|string|max:32',
+            'bssid'    => ['required', 'regex:/^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/'],
             'channel'  => 'required|integer|min:1|max:14',
             'rssi'     => 'required|integer|min:-100|max:0',
             'security' => 'required|string|max:32',
@@ -36,7 +37,7 @@ class NetworkSearchController extends Controller
         TargetNetwork::query()->update(['is_target' => false]);
         $network->update(['is_target' => true]);
 
-        $config = Configuration::active();
+        $config = Configuration::activeFor(Node::currentId());
         if ($config) {
             $config->update([
                 'target_ssid'  => $network->ssid,

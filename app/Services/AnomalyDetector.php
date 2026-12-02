@@ -41,7 +41,9 @@ class AnomalyDetector
     {
         $cols = array_keys(self::FEATURES);
 
+        // Baseline dihitung per node, supaya data beberapa ESP32 tidak tercampur.
         $rows = WifiWave::query()
+            ->forNode($current->node_id)
             ->orderByDesc('id')
             ->limit(500)
             ->get(array_merge(['id', 'anomaly_score'], $cols))
@@ -89,7 +91,7 @@ class AnomalyDetector
         $current->forceFill(['anomaly_score' => round($currentScore, 2)])->save();
 
         foreach ($hits as $f => $info) {
-            $key = "ai_anomaly_cooldown_{$f}";
+            $key = "ai_anomaly_cooldown_{$current->node_id}_{$f}";
             if (Cache::has($key)) {
                 continue;
             }
@@ -102,6 +104,7 @@ class AnomalyDetector
             }
 
             SecurityLog::create([
+                'node_id'      => $current->node_id,
                 'category'     => 'AI_ANOMALY',
                 'severity'     => ($info['z'] >= 8 || in_array($f, self::CRITICAL_FEATURES, true)) ? 'CRITICAL' : 'WARNING',
                 'metric_value' => sprintf('%s=%s (normal≈%s, z=%.1f)', self::LABELS[$f],

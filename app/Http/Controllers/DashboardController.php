@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Configuration;
+use App\Models\Node;
 use App\Models\SecurityLog;
 use App\Models\TargetNetwork;
 use App\Models\WifiWave;
@@ -21,13 +22,14 @@ class DashboardController extends Controller
 
     public function home()
     {
-        $config = Configuration::active();
+        $nid = Node::currentId();
+        $config = Configuration::activeFor($nid);
         $networkCount = TargetNetwork::count();
-        $openIncidents = SecurityLog::where('status', 'OPEN')->count();
+        $openIncidents = SecurityLog::forNode($nid)->where('status', 'OPEN')->count();
 
         $since = now()->subDay();
 
-        $categoryCounts = SecurityLog::where('created_at', '>=', $since)
+        $categoryCounts = SecurityLog::forNode($nid)->where('created_at', '>=', $since)
             ->selectRaw('category, count(*) as total')
             ->groupBy('category')
             ->pluck('total', 'category');
@@ -43,16 +45,38 @@ class DashboardController extends Controller
 
         $maxCount = max(1, $summary24h->max('total'));
 
-        $critical24h = SecurityLog::where('created_at', '>=', $since)->where('severity', 'CRITICAL')->count();
-        $total24h = SecurityLog::where('created_at', '>=', $since)->count();
+        $critical24h = SecurityLog::forNode($nid)->where('created_at', '>=', $since)->where('severity', 'CRITICAL')->count();
+        $total24h = SecurityLog::forNode($nid)->where('created_at', '>=', $since)->count();
 
-        $lastWave = WifiWave::latest('id')->first();
-        $espOnline = $lastWave && $lastWave->created_at->diffInSeconds(now()) <= 3;
+        $currentNode = Node::current();
+        $lastWave = $nid ? WifiWave::forNode($nid)->latest('id')->first() : null;
+        $espOnline = (bool) $currentNode?->isOnline();
+
+        // Ringkasan SEMUA node untuk kartu di bagian atas Home.
+        $nodes = Node::orderBy('id')->get()->map(function (Node $n) use ($since) {
+            $last = WifiWave::forNode($n->id)->latest('id')->first();
+            $online = $n->isOnline();
+
+            return [
+                'id'       => $n->id,
+                'name'     => $n->name,
+                'location' => $n->location,
+                'active'   => $n->is_active,
+                'online'   => $online,
+                'silent'   => $n->silentSeconds(),
+                'seen'     => $n->last_seen_at?->format('d M, H:i:s'),
+                'open'     => SecurityLog::forNode($n->id)->where('status', 'OPEN')->count(),
+                'critical' => SecurityLog::forNode($n->id)->where('created_at', '>=', $since)->where('severity', 'CRITICAL')->count(),
+                'motion'   => $online && (bool) $last?->detected,
+                'rtt'      => $last?->gateway_rtt,
+                'loss'     => $last?->packet_loss,
+            ];
+        });
 
         return view('pages.home', compact(
             'config', 'networkCount', 'openIncidents',
             'summary24h', 'maxCount', 'critical24h', 'total24h',
-            'lastWave', 'espOnline'
+            'lastWave', 'espOnline', 'nodes', 'currentNode'
         ));
     }
 }
