@@ -1,0 +1,41 @@
+@extends('layouts.app')
+
+@section('title', 'Incidents')
+
+@section('content')
+@php
+    $sev = ['INFO' => 'badge-info', 'WARNING' => 'badge-warn', 'CRITICAL' => 'badge-crit'];
+    $admin = auth()->user()?->isAdmin();
+@endphp
+<div class="surface-card p-4">
+    <h1 class="page-title">Insiden terkorelasi</h1>
+    <p class="text-xs text-zinc-600 mt-1">Kejadian jenis sama yang muncul di beberapa node dalam {{ config('wids.correlation_window') }} detik digabung jadi satu insiden — tanda serangan atau gangguan yang menyebar, bukan kejadian terisolasi.</p>
+</div>
+
+<div class="surface-card overflow-x-auto">
+    <table class="data-table w-full text-xs">
+        <thead><tr><th>Insiden</th><th>Tingkat</th><th>Node terdampak</th><th>Jumlah kejadian</th><th>Mulai</th><th>Terakhir</th><th>Status</th>@if($admin)<th>Aksi</th>@endif</tr></thead>
+        <tbody>
+        @forelse($incidents as $i)
+            <tr>
+                <td class="font-semibold">{{ $i->label() }}</td>
+                <td><span class="badge {{ $sev[$i->severity] ?? 'badge-mute' }}">{{ $i->severity }}</span></td>
+                <td>{{ $i->nodeNames($names)->implode(", ") }}</td>
+                <td class="mono">{{ $i->event_count }}</td>
+                <td class="mono">{{ $i->first_event_at?->format('d M H:i:s') }}</td>
+                <td class="mono">{{ $i->last_event_at?->format('d M H:i:s') }}</td>
+                <td><span class="badge {{ $i->status === 'OPEN' ? 'badge-warn' : 'badge-ok' }}">{{ $i->status === 'OPEN' ? 'Terbuka' : 'Selesai' }}</span></td>
+                @if($admin)
+                <td>@if($i->status === 'OPEN')
+                    <form method="POST" action="{{ route('incidents.resolve', $i) }}">@csrf @method('PATCH')<button class="btn btn-quiet">Tandai selesai</button></form>
+                @endif</td>
+                @endif
+            </tr>
+        @empty
+            <tr><td colspan="8" class="label !text-sm p-4">Belum ada insiden lintas node.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+<div>{{ $incidents->links() }}</div>
+@endsection

@@ -15,6 +15,10 @@
         'LINK_DEGRADATION' => 'Degradasi link',
         'BEACON_FLOOD'     => 'Beacon flood',
         'SPEED_TEST'       => 'Speed test',
+        'SERVER_DOWN'      => 'Server DOWN',
+        'SERVER_RECOVERED' => 'Server pulih',
+        'NODE_OFFLINE'     => 'Node offline',
+        'NODE_ONLINE'      => 'Node online kembali',
     ];
     $sevClass = ['INFO' => 'badge-info', 'WARNING' => 'badge-warn', 'CRITICAL' => 'badge-crit'];
 @endphp

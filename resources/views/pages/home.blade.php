@@ -14,6 +14,20 @@
     </div>
 </div>
 
+@if($corrCount > 0)
+<div class="surface-card border-l-4 border-l-red-700 p-5">
+    <div class="flex items-center justify-between mb-2">
+        <h2 class="text-sm font-bold text-red-900">{{ $corrCount }} insiden terkorelasi terbuka</h2>
+        <a href="{{ route('incidents.index') }}" class="text-xs font-semibold underline">Lihat semua</a>
+    </div>
+    <ul class="text-sm text-zinc-900 space-y-1">
+        @foreach($corr as $i)
+            <li><span class="font-semibold">{{ $i->label() }}</span> di {{ $i->nodeNames($nodeNames)->implode(', ') }} <span class="label">({{ $i->event_count }} kejadian, terakhir {{ $i->last_event_at?->format('H:i:s') }})</span></li>
+        @endforeach
+    </ul>
+</div>
+@endif
+
 <div class="surface-card p-5 md:p-6">
     <div class="flex items-center justify-between border-b border-[#C9C9CE] pb-3 mb-4">
         <h2 class="text-sm font-bold text-zinc-900">Status semua node</h2>

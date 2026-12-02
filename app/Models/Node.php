@@ -14,6 +14,9 @@ class Node extends Model
     protected $hidden = ['token_hash'];
 
     protected $casts = [
+        'offline_notified' => 'boolean',
+        'map_x'        => 'float',
+        'map_y'        => 'float',
         'is_active'    => 'boolean',
         'last_seen_at' => 'datetime',
     ];
@@ -56,6 +59,11 @@ class Node extends Model
         $id = static::currentId();
 
         return $id ? static::find($id) : null;
+    }
+
+    public function servers()
+    {
+        return $this->hasMany(Server::class);
     }
 
     public function silentSeconds(): ?int

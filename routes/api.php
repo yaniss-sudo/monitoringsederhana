@@ -1,10 +1,14 @@
 <?php
 
 use App\Models\Configuration;
+use App\Models\Incident;
 use App\Models\Node;
 use App\Models\SecurityLog;
+use App\Models\Server;
+use App\Models\ServerCheck;
 use App\Models\WifiWave;
 use App\Services\AnomalyDetector;
+use App\Services\ServerMonitor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
@@ -37,6 +41,11 @@ Route::middleware(['throttle:node-ingest', 'node'])->post('/wifi-sensing', funct
         'rogue_ap_count' => 'nullable|integer|between:0,1000000',
         'rogue_bssid'    => ['nullable', 'regex:' . $mac],
         'attacker_mac'   => ['nullable', 'regex:' . $mac],
+        // Hasil cek server target yang dikumpulkan ESP32 sejak kiriman sebelumnya.
+        'checks'         => 'nullable|array|max:20',
+        'checks.*.id'    => 'required|integer',
+        'checks.*.ok'    => 'required|boolean',
+        'checks.*.ms'    => 'nullable|numeric|between:0,100000',
     ]);
 
     $waveValue    = (float) ($v['wave'] ?? 0);
@@ -71,6 +80,16 @@ Route::middleware(['throttle:node-ingest', 'node'])->post('/wifi-sensing', funct
         'rogue_ap_count' => $rogueApCount,
         'rogue_bssid'    => ($rogueBssid && $rogueBssid !== 'NONE') ? $rogueBssid : null,
     ]);
+
+    // Hasil cek server target. Server harus milik node ini (id dari node lain diabaikan).
+    if (!empty($v['checks'])) {
+        $owned = Server::where('node_id', $nid)->whereIn('id', collect($v['checks'])->pluck('id'))->get()->keyBy('id');
+        foreach ($v['checks'] as $c) {
+            if ($srv = $owned->get($c['id'])) {
+                app(ServerMonitor::class)->record($srv, filter_var($c['ok'], FILTER_VALIDATE_BOOLEAN), isset($c['ms']) ? (float) $c['ms'] : null);
+            }
+        }
+    }
 
     // 0. Deteksi anomali adaptif (baseline median/MAD) per node
     app(AnomalyDetector::class)->evaluate($record, $attackerMac);
@@ -167,6 +186,17 @@ Route::middleware(['throttle:node-ingest', 'node'])->post('/wifi-sensing', funct
     ]);
 });
 
+// Daftar server target milik node ini, format teks agar ringan diurai ESP32:
+// satu baris per server -> id|tipe|host|port   (port 0 untuk ping)
+Route::middleware(['throttle:node-ingest', 'node'])->get('/node/targets', function (Request $request) {
+    $node = $request->attributes->get('node');
+
+    $lines = Server::where('node_id', $node->id)->where('enabled', true)->orderBy('id')->take(8)->get()
+        ->map(fn (Server $s) => implode('|', [$s->id, $s->type, $s->host, $s->type === 'tcp' ? (int) $s->port : 0]));
+
+    return response($lines->implode("\n"), 200)->header('Content-Type', 'text/plain');
+});
+
 /*
 |--------------------------------------------------------------------------
 | 2) Endpoint baca untuk dasbor (polling JS): wajib login (session)
@@ -213,6 +243,62 @@ Route::middleware(['web', 'auth'])->group(function () {
                 'last_seen_text' => $n->last_seen_at?->format('d M H:i:s'),
             ])
         );
+    });
+
+    // Status semua server target (halaman Servers).
+    Route::get('/servers/status', function () {
+        $agg = ServerCheck::where('created_at', '>=', now()->subDay())
+            ->selectRaw('server_id, count(*) as total, sum(case when ok then 1 else 0 end) as up')
+            ->groupBy('server_id')->get()->keyBy('server_id');
+        $nodes = Node::get()->keyBy('id');
+
+        return response()->json(
+            Server::orderBy('node_id')->orderBy('id')->get()->map(function (Server $s) use ($agg, $nodes) {
+                $a = $agg->get($s->id);
+
+                return [
+                    'id'      => $s->id,
+                    'node_id' => $s->node_id,
+                    'state'   => $s->displayState($nodes->get($s->node_id)),
+                    'latency' => $s->last_latency_ms,
+                    'uptime'  => $a && $a->total > 0 ? round($a->up * 100 / $a->total, 1) : null,
+                    'checks'  => (int) ($a->total ?? 0),
+                    'last'    => $s->last_checked_at?->format('H:i:s'),
+                    'recent'  => ServerCheck::where('server_id', $s->id)->latest('id')->take(20)->pluck('ok')->reverse()->map(fn ($v) => (bool) $v)->values(),
+                ];
+            })
+        );
+    });
+
+    // Status node untuk denah (posisi, online, gerakan, server UP, insiden terbuka).
+    Route::get('/map/status', function () {
+        $servers = Server::where('enabled', true)->get()->groupBy('node_id');
+        $open = SecurityLog::where('status', 'OPEN')->whereIn('severity', ['WARNING', 'CRITICAL'])
+            ->selectRaw('node_id, count(*) as c')->groupBy('node_id')->pluck('c', 'node_id');
+        $corrNodes = Incident::where('status', 'OPEN')->get()->pluck('node_ids')->flatten()->unique()->values();
+
+        return response()->json([
+            'correlated_open'  => Incident::where('status', 'OPEN')->count(),
+            'correlated_nodes' => $corrNodes,
+            'nodes' => Node::orderBy('id')->get()->map(function (Node $n) use ($servers, $open) {
+                $list = $servers->get($n->id, collect());
+                $online = $n->is_active && $n->isOnline();
+
+                return [
+                    'id'            => $n->id,
+                    'name'          => $n->name,
+                    'active'        => $n->is_active,
+                    'online'        => $online,
+                    'motion'        => $online && (bool) WifiWave::forNode($n->id)->latest('id')->value('detected'),
+                    'x'             => $n->map_x,
+                    'y'             => $n->map_y,
+                    'servers_total' => $list->count(),
+                    'servers_up'    => $list->filter(fn (Server $s) => $s->displayState($n) === 'UP')->count(),
+                    'servers_down'  => $list->filter(fn (Server $s) => $s->displayState($n) === 'DOWN')->count(),
+                    'open'          => (int) ($open[$n->id] ?? 0),
+                ];
+            }),
+        ]);
     });
 
     // Ringkasan + grafik mini SEMUA node (kartu di halaman Monitoring).

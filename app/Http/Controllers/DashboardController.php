@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Configuration;
+use App\Models\Incident;
 use App\Models\Node;
 use App\Models\SecurityLog;
 use App\Models\TargetNetwork;
@@ -52,6 +53,10 @@ class DashboardController extends Controller
         $lastWave = $nid ? WifiWave::forNode($nid)->latest('id')->first() : null;
         $espOnline = (bool) $currentNode?->isOnline();
 
+        $corr = Incident::where('status', 'OPEN')->latest('last_event_at')->take(3)->get();
+        $corrCount = Incident::where('status', 'OPEN')->count();
+        $nodeNames = Node::pluck('name', 'id');
+
         // Ringkasan SEMUA node untuk kartu di bagian atas Home.
         $nodes = Node::orderBy('id')->get()->map(function (Node $n) use ($since) {
             $last = WifiWave::forNode($n->id)->latest('id')->first();
@@ -76,7 +81,7 @@ class DashboardController extends Controller
         return view('pages.home', compact(
             'config', 'networkCount', 'openIncidents',
             'summary24h', 'maxCount', 'critical24h', 'total24h',
-            'lastWave', 'espOnline', 'nodes', 'currentNode'
+            'lastWave', 'espOnline', 'nodes', 'currentNode', 'corr', 'corrCount', 'nodeNames'
         ));
     }
 }

@@ -4,11 +4,15 @@ use App\Http\Controllers\AttackMonitorController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ConfigurationController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\LogController;
+use App\Http\Controllers\MapController;
 use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\NetworkSearchController;
 use App\Http\Controllers\NodeController;
+use App\Http\Controllers\ServerController;
 use App\Http\Controllers\SpeedTestController;
+use App\Http\Controllers\TelegramController;
 use Illuminate\Support\Facades\Route;
 
 // Login (tamu saja). Percobaan login dibatasi 5x/menit per IP+email.
@@ -34,6 +38,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/logs', [LogController::class, 'index'])->name('logs.index');
     Route::get('/logs/export', [LogController::class, 'export'])->name('logs.export');
     Route::get('/configuration', [ConfigurationController::class, 'index'])->name('configuration.index');
+    Route::get('/servers', [ServerController::class, 'index'])->name('servers.index');
+    Route::get('/incidents', [IncidentController::class, 'index'])->name('incidents.index');
+    Route::get('/map', [MapController::class, 'index'])->name('map.index');
 
     /* ---------- Aksi ubah/hapus: hanya admin ---------- */
     Route::middleware('admin')->group(function () {
@@ -56,6 +63,23 @@ Route::middleware('auth')->group(function () {
         Route::put('/configuration/{configuration}', [ConfigurationController::class, 'update'])->name('configuration.update');
         Route::patch('/configuration/{configuration}/activate', [ConfigurationController::class, 'activate'])->name('configuration.activate');
         Route::delete('/configuration/{configuration}', [ConfigurationController::class, 'destroy'])->name('configuration.destroy');
+
+        // Server target
+        Route::post('/servers', [ServerController::class, 'store'])->name('servers.store');
+        Route::put('/servers/{server}', [ServerController::class, 'update'])->name('servers.update');
+        Route::patch('/servers/{server}/toggle', [ServerController::class, 'toggle'])->name('servers.toggle');
+        Route::delete('/servers/{server}', [ServerController::class, 'destroy'])->name('servers.destroy');
+
+        // Insiden terkorelasi
+        Route::patch('/incidents/{incident}/resolve', [IncidentController::class, 'resolve'])->name('incidents.resolve');
+
+        // Denah
+        Route::post('/map/image', [MapController::class, 'upload'])->name('map.upload');
+        Route::delete('/map/image', [MapController::class, 'destroyImage'])->name('map.image.destroy');
+        Route::post('/nodes/{node}/position', [MapController::class, 'position'])->name('nodes.position');
+
+        // Tes notifikasi Telegram
+        Route::post('/telegram/test', [TelegramController::class, 'test'])->name('telegram.test');
 
         // Manajemen node (token ESP32)
         Route::get('/nodes', [NodeController::class, 'index'])->name('nodes.index');

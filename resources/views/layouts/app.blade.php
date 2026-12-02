@@ -98,6 +98,18 @@
                     <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4a8 8 0 00-8 8h2a6 6 0 0112 0h2a8 8 0 00-8-8zm0 8l4-4"/></svg>
                     <span>Test speed</span>
                 </a>
+                <a href="{{ route('servers.index') }}" @if(request()->routeIs('servers.*')) aria-current="page" @endif class="nav-link {{ request()->routeIs('servers.*') ? 'active' : 'text-zinc-800' }} flex items-center gap-3 px-3 py-2.5 text-[13px] font-semibold">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 4h14v6H5zM5 14h14v6H5zM8 7h.01M8 17h.01"/></svg>
+                    <span>Servers</span>
+                </a>
+                <a href="{{ route('incidents.index') }}" @if(request()->routeIs('incidents.*')) aria-current="page" @endif class="nav-link {{ request()->routeIs('incidents.*') ? 'active' : 'text-zinc-800' }} flex items-center gap-3 px-3 py-2.5 text-[13px] font-semibold">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l9 16H3L12 3zm0 6v4m0 3h.01"/></svg>
+                    <span>Incidents</span>
+                </a>
+                <a href="{{ route('map.index') }}" @if(request()->routeIs('map.*')) aria-current="page" @endif class="nav-link {{ request()->routeIs('map.*') ? 'active' : 'text-zinc-800' }} flex items-center gap-3 px-3 py-2.5 text-[13px] font-semibold">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zm0 0v14m6-12v14"/></svg>
+                    <span>Denah</span>
+                </a>
                 <a href="{{ route('attack.index') }}" @if(request()->routeIs('attack.*')) aria-current="page" @endif class="nav-link {{ request()->routeIs('attack.*') ? 'active' : 'text-zinc-800' }} flex items-center gap-3 px-3 py-2.5 text-[13px] font-semibold">
                     <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l8 4v5c0 5-3.5 8.5-8 9-4.5-.5-8-4-8-9V7l8-4zm0 5v4m0 4h.01"/></svg>
                     <span>Checking attack</span>
@@ -201,6 +213,10 @@
                 PROBE_FLOOD: 'Probe flood',
                 LINK_DEGRADATION: 'Degradasi link',
                 BEACON_FLOOD: 'Beacon flood',
+                SERVER_DOWN: 'Server DOWN',
+                SERVER_RECOVERED: 'Server pulih',
+                NODE_OFFLINE: 'Node offline',
+                NODE_ONLINE: 'Node online kembali',
             };
             const MAX_TOASTS = 3;          // paling banyak popup tampil bersamaan
             const COALESCE_WINDOW_MS = 10000; // gabung insiden kategori sama dalam 10 detik jadi satu toast

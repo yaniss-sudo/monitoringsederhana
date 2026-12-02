@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Configuration;
+use App\Models\Server;
+use App\Models\ServerCheck;
+use App\Services\TelegramNotifier;
 use App\Models\Node;
 use App\Models\SecurityLog;
 use App\Models\WifiWave;
@@ -18,7 +21,9 @@ class NodeController extends Controller
             return $n;
         });
 
-        return view('pages.nodes', compact('nodes'));
+        $telegramReady = app(TelegramNotifier::class)->enabled();
+
+        return view('pages.nodes', compact('nodes', 'telegramReady'));
     }
 
     public function store(Request $request)
@@ -64,6 +69,8 @@ class NodeController extends Controller
             WifiWave::where('node_id', $node->id)->delete();
             SecurityLog::where('node_id', $node->id)->delete();
             Configuration::where('node_id', $node->id)->delete();
+            ServerCheck::where('node_id', $node->id)->delete();
+            Server::where('node_id', $node->id)->delete();
             $node->delete();
         });
 

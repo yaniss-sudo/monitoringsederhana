@@ -19,6 +19,17 @@
     </div>
 @endif
 
+<div class="surface-card p-4 flex flex-wrap items-center justify-between gap-3">
+    <div>
+        <p class="text-sm font-semibold text-zinc-950">Notifikasi Telegram
+            <span class="badge {{ $telegramReady ? 'badge-ok' : 'badge-mute' }}">{{ $telegramReady ? 'Aktif' : 'Belum diatur' }}</span></p>
+        <p class="text-xs text-zinc-600 mt-1">Isi <span class="mono">TELEGRAM_BOT_TOKEN</span> dan <span class="mono">TELEGRAM_CHAT_ID</span> di file <span class="mono">.env</span>, lalu <span class="mono">php artisan config:clear</span>.</p>
+    </div>
+    @if($telegramReady)
+    <form method="POST" action="{{ route('telegram.test') }}">@csrf<button class="btn btn-quiet">Kirim pesan tes</button></form>
+    @endif
+</div>
+
 <form method="POST" action="{{ route('nodes.store') }}" class="surface-card p-4 grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
     @csrf
     <div>

@@ -188,6 +188,138 @@ String formatMac(volatile uint8_t* mac, bool valid) {
   return String(buf);
 }
 
+// --- CEK SERVER TARGET (diatur dari dasbor: menu Servers) ---
+// Berjalan di task terpisah agar loop CSI tidak terblokir. Daftar target diambil dari server
+// tiap TARGET_REFRESH_MS; hasil cek dikirim bersama payload berikutnya.
+const unsigned long TARGET_REFRESH_MS = 30000;
+const unsigned long CHECK_INTERVAL_MS = 5000;
+const int MAX_TARGETS = 8;
+const int MAX_RESULTS = 16;
+
+struct Target { int id; bool isPing; String host; int port; };
+struct CheckResult { int id; bool ok; int ms; };
+
+Target targets[MAX_TARGETS];
+int target_count = 0;
+CheckResult results[MAX_RESULTS];
+int result_count = 0;
+portMUX_TYPE check_mux = portMUX_INITIALIZER_UNLOCKED;
+volatile bool ping1_done = false;
+volatile bool ping1_ok = false;
+volatile uint32_t ping1_ms = 0;
+
+void on_ping1_success(esp_ping_handle_t hdl, void *args) {
+  uint32_t ms = 0;
+  esp_ping_get_profile(hdl, ESP_PING_PROF_TIMEGAP, &ms, sizeof(ms));
+  ping1_ms = ms; ping1_ok = true;
+}
+void on_ping1_end(esp_ping_handle_t hdl, void *args) { ping1_done = true; }
+
+bool check_ping_once(const String& host, int& ms) {
+  IPAddress ip;
+  if (!ip.fromString(host) && !WiFi.hostByName(host.c_str(), ip)) return false;
+  ip_addr_t addr;
+  IP_ADDR4(&addr, ip[0], ip[1], ip[2], ip[3]);
+  esp_ping_config_t cfg = ESP_PING_DEFAULT_CONFIG();
+  cfg.target_addr = addr;
+  cfg.count = 1;
+  cfg.timeout_ms = 1000;
+  cfg.task_stack_size = 3072;
+  esp_ping_callbacks_t cbs = {};
+  cbs.on_ping_success = on_ping1_success;
+  cbs.on_ping_end = on_ping1_end;
+  ping1_done = false; ping1_ok = false; ping1_ms = 0;
+  esp_ping_handle_t h;
+  if (esp_ping_new_session(&cfg, &cbs, &h) != ESP_OK) return false;
+  esp_ping_start(h);
+  unsigned long t0 = millis();
+  while (!ping1_done && millis() - t0 < 2000) vTaskDelay(pdMS_TO_TICKS(20));
+  esp_ping_stop(h);
+  esp_ping_delete_session(h);
+  ms = (int)ping1_ms;
+  return ping1_ok;
+}
+
+bool check_tcp_once(const String& host, int port, int& ms) {
+  WiFiClient c;
+  unsigned long t0 = millis();
+  bool ok = c.connect(host.c_str(), port, 1500);
+  ms = (int)(millis() - t0);
+  c.stop();
+  return ok;
+}
+
+void fetch_targets() {
+  String url = String(LARAVEL_API_URL);
+  url.replace("/wifi-sensing", "/node/targets");
+  HTTPClient http;
+  http.begin(url);
+  http.addHeader("Authorization", String("Bearer ") + NODE_TOKEN);
+  http.setTimeout(3000);
+  if (http.GET() != 200) { http.end(); return; }   // gagal: pakai daftar lama
+  String body = http.getString();
+  http.end();
+
+  Target tmp[MAX_TARGETS];
+  int n = 0, pos = 0;
+  while (pos < (int)body.length() && n < MAX_TARGETS) {
+    int eol = body.indexOf('\n', pos);
+    if (eol < 0) eol = body.length();
+    String line = body.substring(pos, eol);
+    pos = eol + 1;
+    int a = line.indexOf('|'), b = line.indexOf('|', a + 1), c = line.indexOf('|', b + 1);
+    if (a < 1 || b < 0 || c < 0) continue;
+    tmp[n].id = line.substring(0, a).toInt();
+    tmp[n].isPing = (line.substring(a + 1, b) == "ping");
+    tmp[n].host = line.substring(b + 1, c);
+    tmp[n].port = line.substring(c + 1).toInt();
+    n++;
+  }
+  portENTER_CRITICAL(&check_mux);
+  for (int i = 0; i < n; i++) targets[i] = tmp[i];
+  target_count = n;
+  portEXIT_CRITICAL(&check_mux);
+}
+
+void check_task(void*) {
+  unsigned long last_fetch = 0;
+  bool fetched = false;
+  for (;;) {
+    if (WiFi.status() == WL_CONNECTED) {
+      if (!fetched || millis() - last_fetch > TARGET_REFRESH_MS) {
+        fetch_targets(); last_fetch = millis(); fetched = true;
+      }
+      for (int i = 0; i < target_count; i++) {
+        Target t = targets[i];
+        int ms = 0;
+        bool ok = t.isPing ? check_ping_once(t.host, ms) : check_tcp_once(t.host, t.port, ms);
+        portENTER_CRITICAL(&check_mux);
+        if (result_count < MAX_RESULTS) results[result_count++] = {t.id, ok, ms};
+        portEXIT_CRITICAL(&check_mux);
+      }
+    }
+    vTaskDelay(pdMS_TO_TICKS(CHECK_INTERVAL_MS));
+  }
+}
+
+// Ambil hasil cek yang tertunda sebagai potongan JSON: ,"checks":[{...}]  (kosong bila tidak ada)
+String drain_checks_json() {
+  CheckResult tmp[MAX_RESULTS];
+  int n;
+  portENTER_CRITICAL(&check_mux);
+  n = result_count;
+  for (int i = 0; i < n; i++) tmp[i] = results[i];
+  result_count = 0;
+  portEXIT_CRITICAL(&check_mux);
+  if (n == 0) return "";
+  String j = ",\"checks\":[";
+  for (int i = 0; i < n; i++) {
+    if (i) j += ",";
+    j += "{\"id\":" + String(tmp[i].id) + ",\"ok\":" + (tmp[i].ok ? "true" : "false") + ",\"ms\":" + String(tmp[i].ms) + "}";
+  }
+  return j + "]";
+}
+
 void setup() {
   Serial.begin(115200);
 
@@ -209,6 +341,7 @@ void setup() {
   Serial.println("\nTerhubung! IP ESP32: " + WiFi.localIP().toString());
   setup_radio_monitors();
   setup_ping_gateway();
+  xTaskCreate(check_task, "check_task", 8192, NULL, 1, NULL);
 }
 
 void loop() {
@@ -299,7 +432,8 @@ void loop() {
                        ",\"probe_pps\":" + String(probe_pps) +
                        ",\"rogue_ap_count\":" + String(rogue_diff) +
                        ",\"rogue_bssid\":\"" + formatMac(rogue_mac, has_rogue) + "\"" +
-                       ",\"attacker_mac\":\"" + formatMac(last_attacker_mac, has_attacker) + "\"}";
+                       ",\"attacker_mac\":\"" + formatMac(last_attacker_mac, has_attacker) + "\"" +
+                       drain_checks_json() + "}";
 
       unsigned long txStart = micros();
       int httpCode = http.POST(payload);
