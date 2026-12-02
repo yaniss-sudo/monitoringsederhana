@@ -215,6 +215,40 @@ Route::middleware(['web', 'auth'])->group(function () {
         );
     });
 
+    // Ringkasan + grafik mini SEMUA node (kartu di halaman Monitoring).
+    Route::get('/nodes/overview', function () {
+        return response()->json(
+            Node::orderBy('id')->get()->map(function (Node $n) {
+                $recent = WifiWave::forNode($n->id)->latest('id')->take(30)->get()->reverse()->values();
+                $last   = $recent->last();
+                $live   = $n->is_active && $n->isOnline() && $last;
+
+                return [
+                    'id'             => $n->id,
+                    'name'           => $n->name,
+                    'active'         => $n->is_active,
+                    'online'         => (bool) $live,
+                    'last_seen_text' => $n->last_seen_at?->format('d M H:i:s'),
+                    'latest'         => $live ? [
+                        'wave'          => (float) $last->wave,
+                        'threshold'     => (float) $last->threshold,
+                        'detected'      => (bool) $last->detected,
+                        'pps'           => (int) $last->pps,
+                        'gateway_rtt'   => (float) $last->gateway_rtt,
+                        'packet_loss'   => (float) $last->packet_loss,
+                        'anomaly_score' => (float) $last->anomaly_score,
+                        'time'          => $last->created_at->format('H:i:s'),
+                    ] : null,
+                    'series'         => $live ? $recent->map(fn ($w) => [
+                        'wave'      => (float) $w->wave,
+                        'threshold' => (float) $w->threshold,
+                        'detected'  => (bool) $w->detected,
+                    ])->all() : [],
+                ];
+            })
+        );
+    });
+
     // Kesehatan node yang sedang dipilih (indikator di sidebar).
     Route::get('/wifi-sensing/health', function () {
         $node = Node::current();
