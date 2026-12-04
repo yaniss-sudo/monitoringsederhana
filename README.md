@@ -25,7 +25,7 @@ Isi patch ini menimpa/menambah file di project Laravel-mu. Tidak ada paket baru.
 - Log/hapus/purge hanya berlaku untuk node yang dipilih.
 
 **Keamanan**
-- Endpoint `POST /api/wifi-sensing` wajib `Authorization: Bearer <token node>` (token disimpan sebagai hash sha256), dibatasi 300 request/menit per token.
+- Endpoint `POST /api/wifi-sensing` wajib `Authorization: Bearer <token node>` (token disimpan sebagai hash sha256), dibatasi 300 request/menit per token.dalam pengujian
 - Dasbor dan API baca wajib login. Dua peran: `admin` (semua) dan `viewer` (hanya lihat). Ubah/hapus konfigurasi, target, log, dan node hanya admin.
 - Login dibatasi 5 percobaan/menit per IP+email.
 - Validasi ketat input ESP32 (angka berbatas, MAC harus format valid). Ini menutup celah XSS lewat `attacker_mac`/`rogue_bssid` yang sebelumnya bisa diisi siapa saja lewat POST tanpa login dan tampil lewat `innerHTML` di panel notifikasi.
