@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CSI RF Telemetry Analyzer — ESP32</title>
+    <title>CSI RF Telemetry Analyzer — AXEN</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -32,10 +32,10 @@
                 <div>
                     <div class="flex items-center gap-2.5">
                         <h1 class="text-sm font-semibold tracking-wider uppercase text-zinc-100">CSI-RF SIGNAL ANALYZER</h1>
-                        <span class="mono text-[11px] px-1.5 py-0.5 bg-zinc-900 border border-zinc-700 text-zinc-400">ESP32-D0WD-V3</span>
+                        <span class="mono text-[11px] px-1.5 py-0.5 bg-zinc-900 border border-zinc-700 text-zinc-400">AXEN NODE</span>
                         <span class="mono text-[11px] px-1.5 py-0.5 bg-zinc-900 border border-zinc-700 text-zinc-400">2.4GHz OFDM</span>
                     </div>
-                    <p class="mono text-[11px] text-zinc-500 mt-0.5">LINK: AP [5G] ↔ STA [10.239.38.118] | CHANNEL STATE AMPLITUDE VARIANCE</p>
+                    <p class="mono text-[11px] text-[#9ca3af] mt-0.5">LINK: AP [5G] ↔ STA [10.239.38.118] | CHANNEL STATE AMPLITUDE VARIANCE</p>
                 </div>
             </div>
 
@@ -53,47 +53,47 @@
         <section class="grid grid-cols-2 lg:grid-cols-5 gap-3">
             <div class="bg-[#111113] border border-zinc-800 p-3.5">
                 <div class="flex justify-between items-center">
-                    <span class="mono text-[11px] text-zinc-500 uppercase">AMPLITUDE DELTA (ΔA)</span>
+                    <span class="mono text-[11px] text-[#9ca3af] uppercase">AMPLITUDE DELTA (ΔA)</span>
                     <span class="mono text-[10px] text-sky-400">INSTANT</span>
                 </div>
                 <div id="val-wave" class="mono text-2xl font-bold text-zinc-100 mt-1">0.00</div>
-                <div id="sub-wave" class="mono text-[11px] text-zinc-500 mt-1">SNR Margin: -- dB</div>
+                <div id="sub-wave" class="mono text-[11px] text-[#9ca3af] mt-1">SNR Margin: -- dB</div>
             </div>
 
             <div class="bg-[#111113] border border-zinc-800 p-3.5">
                 <div class="flex justify-between items-center">
-                    <span class="mono text-[11px] text-zinc-500 uppercase">THRESHOLD (τ)</span>
+                    <span class="mono text-[11px] text-[#9ca3af] uppercase">THRESHOLD (τ)</span>
                     <span class="mono text-[10px] text-amber-400">CALIBRATED</span>
                 </div>
                 <div id="val-threshold" class="mono text-2xl font-bold text-amber-400 mt-1">0.00</div>
-                <div class="mono text-[11px] text-zinc-500 mt-1">Static Noise Floor Ref</div>
+                <div class="mono text-[11px] text-[#9ca3af] mt-1">Static Noise Floor Ref</div>
             </div>
 
             <div class="bg-[#111113] border border-zinc-800 p-3.5">
                 <div class="flex justify-between items-center">
-                    <span class="mono text-[11px] text-zinc-500 uppercase">PEAK HOLD (MAX)</span>
+                    <span class="mono text-[11px] text-[#9ca3af] uppercase">PEAK HOLD (MAX)</span>
                     <span class="mono text-[10px] text-rose-400">SESSION</span>
                 </div>
                 <div id="val-peak" class="mono text-2xl font-bold text-zinc-100 mt-1">0.00</div>
-                <div id="sub-peak" class="mono text-[11px] text-zinc-500 mt-1">At --:--:--</div>
+                <div id="sub-peak" class="mono text-[11px] text-[#9ca3af] mt-1">At --:--:--</div>
             </div>
 
             <div class="bg-[#111113] border border-zinc-800 p-3.5">
                 <div class="flex justify-between items-center">
-                    <span class="mono text-[11px] text-zinc-500 uppercase">PACKET RATE</span>
+                    <span class="mono text-[11px] text-[#9ca3af] uppercase">PACKET RATE</span>
                     <span class="mono text-[10px] text-emerald-400">ICMP/CSI</span>
                 </div>
-                <div id="val-pps" class="mono text-2xl font-bold text-emerald-400 mt-1">0 <span class="text-sm font-normal text-zinc-500">pkt/s</span></div>
-                <div id="sub-interval" class="mono text-[11px] text-zinc-500 mt-1">Period: -- ms</div>
+                <div id="val-pps" class="mono text-2xl font-bold text-emerald-400 mt-1">0 <span class="text-sm font-normal text-[#9ca3af]">pkt/s</span></div>
+                <div id="sub-interval" class="mono text-[11px] text-[#9ca3af] mt-1">Period: -- ms</div>
             </div>
 
             <div class="bg-[#111113] border border-zinc-800 p-3.5 col-span-2 lg:col-span-1">
                 <div class="flex justify-between items-center">
-                    <span class="mono text-[11px] text-zinc-500 uppercase">TRIGGER COUNT</span>
+                    <span class="mono text-[11px] text-[#9ca3af] uppercase">TRIGGER COUNT</span>
                     <span class="mono text-[10px] text-zinc-400">EVENTS</span>
                 </div>
                 <div id="val-triggers" class="mono text-2xl font-bold text-zinc-100 mt-1">0</div>
-                <div id="sub-last-trigger" class="mono text-[11px] text-zinc-500 mt-1">Last: None</div>
+                <div id="sub-last-trigger" class="mono text-[11px] text-[#9ca3af] mt-1">Last: None</div>
             </div>
         </section>
 
@@ -110,7 +110,7 @@
                             <span class="flex items-center gap-1.5 text-rose-500"><span class="w-3 h-0.5 bg-rose-500 inline-block"></span> Peak Hold</span>
                         </div>
                     </div>
-                    <span id="scope-scale" class="mono text-[11px] text-zinc-500">Y-MAX: 10.0</span>
+                    <span id="scope-scale" class="mono text-[11px] text-[#9ca3af]">Y-MAX: 10.0</span>
                 </div>
                 <div class="relative w-full h-[290px]">
                     <canvas id="scopeCanvas" class="w-full h-full block bg-[#09090b] border border-zinc-800/90"></canvas>
@@ -121,7 +121,7 @@
             <div class="lg:col-span-4 bg-[#111113] border border-zinc-800 p-3.5 flex flex-col">
                 <div class="flex items-center justify-between border-b border-zinc-800/80 pb-2 mb-3">
                     <span class="mono text-xs font-semibold text-zinc-300">ENERGY WATERFALL</span>
-                    <span class="mono text-[11px] text-zinc-500">T-MINUS SCROLL</span>
+                    <span class="mono text-[11px] text-[#9ca3af]">T-MINUS SCROLL</span>
                 </div>
                 <div class="relative w-full h-[290px]">
                     <canvas id="waterfallCanvas" class="w-full h-full block bg-[#09090b] border border-zinc-800/90"></canvas>
@@ -133,10 +133,10 @@
         <section class="bg-[#111113] border border-zinc-800 p-3.5">
             <div class="flex items-center justify-between border-b border-zinc-800/80 pb-2 mb-2">
                 <span class="mono text-xs font-semibold text-zinc-300">DETECTION EVENT LOG</span>
-                <button onclick="clearLogs()" class="mono text-[11px] text-zinc-500 hover:text-zinc-300">CLEAR LOG</button>
+                <button onclick="clearLogs()" class="mono text-[11px] text-[#9ca3af] hover:text-zinc-300">CLEAR LOG</button>
             </div>
             <div id="event-log" class="mono text-xs h-32 overflow-y-auto space-y-1 text-zinc-400">
-                <div class="text-zinc-600">[SYSTEM] Menunggu aliran paket telemetri dari ESP32...</div>
+                <div class="text-[#9ca3af]">[SYSTEM] Menunggu aliran paket telemetri dari perangkat...</div>
             </div>
         </section>
 
@@ -157,7 +157,7 @@
         }
 
         function clearLogs() {
-            document.getElementById('event-log').innerHTML = '<div class="text-zinc-600">[SYSTEM] Log dibersihkan.</div>';
+            document.getElementById('event-log').innerHTML = '<div class="text-[#9ca3af]">[SYSTEM] Log dibersihkan.</div>';
             triggerCount = 0;
             document.getElementById('val-triggers').textContent = '0';
         }
@@ -416,7 +416,7 @@
 
                     document.getElementById('val-wave').textContent = '0.00';
                     document.getElementById('val-threshold').textContent = '0.00';
-                    document.getElementById('val-pps').innerHTML = '0 <span class="text-sm font-normal text-zinc-500">pkt/s</span>';
+                    document.getElementById('val-pps').innerHTML = '0 <span class="text-sm font-normal text-[#9ca3af]">pkt/s</span>';
                     document.getElementById('sub-wave').textContent = 'SNR Margin: -- dB';
                     document.getElementById('sub-interval').textContent = 'Period: -- ms';
 
@@ -446,7 +446,7 @@
                     : 'mono text-2xl font-bold text-sky-400 mt-1';
 
                 document.getElementById('val-threshold').textContent = threshold.toFixed(2);
-                document.getElementById('val-pps').innerHTML = `${pps} <span class="text-sm font-normal text-zinc-500">pkt/s</span>`;
+                document.getElementById('val-pps').innerHTML = `${pps} <span class="text-sm font-normal text-[#9ca3af]">pkt/s</span>`;
 
                 const marginDb = (wave > 0 && threshold > 0) ? (10 * Math.log10(wave / threshold)).toFixed(1) : '0.0';
                 document.getElementById('sub-wave').textContent = `Rel. Ratio: ${marginDb} dB`;

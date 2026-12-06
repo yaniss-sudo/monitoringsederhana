@@ -206,6 +206,15 @@ Route::middleware(['web', 'auth'])->group(function () {
 
     // Insiden baru dari SEMUA node, untuk popup notifikasi global.
     Route::get('/alerts/latest', function (Request $request) {
+        // Panggilan pertama (tanpa after_id): kembalikan hanya titik awal. Tanpa ini
+        // riwayat lama dikirim 20 demi 20 dan muncul sebagai notifikasi "baru".
+        if (!$request->has('after_id')) {
+            return response()->json([
+                'last_id' => (int) (SecurityLog::max('id') ?? 0),
+                'alerts'  => [],
+            ]);
+        }
+
         $afterId = (int) $request->input('after_id', 0);
         $names   = Node::pluck('name', 'id');
 

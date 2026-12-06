@@ -15,52 +15,52 @@
 
 <div>
     <h1 class="page-title">Monitoring jaringan</h1>
-    <p class="label mt-0.5">Semua node ESP32 dipantau dalam satu halaman. Klik kartu untuk membuka detail node tersebut.</p>
+    <p class="label mt-0.5">Semua node dipantau dalam satu halaman. Klik kartu untuk membuka detail node tersebut.</p>
 </div>
 
 <div>
-    <div class="flex items-center justify-between mb-2">
-        <h2 class="text-sm font-bold text-zinc-900">Semua node <span class="label">({{ $allNodes->count() }})</span></h2>
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <h2 class="text-sm font-bold text-white">Semua node <span class="ax-label">({{ $allNodes->count() }})</span></h2>
         @if(auth()->user()?->isAdmin())
             <a href="{{ route('nodes.index') }}" class="text-xs font-semibold underline">Kelola node</a>
         @endif
     </div>
 
     @if($allNodes->isEmpty())
-        <div class="surface-card p-4"><p class="label !text-sm">Belum ada node. Tambahkan di menu Nodes &amp; Telegram (admin).</p></div>
+        <div class="ax-card p-4"><p class="label !text-sm">Belum ada node. Tambahkan di menu Nodes &amp; Telegram (admin).</p></div>
     @else
-        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-4">
             @foreach($allNodes as $n)
                 <form method="POST" action="{{ route('nodes.select') }}">
                     @csrf
                     <input type="hidden" name="node_id" value="{{ $n->id }}">
                     <input type="hidden" name="to" value="monitoring">
                     <button type="submit" data-node-card="{{ $n->id }}"
-                        class="surface-card p-3.5 w-full text-left block {{ $n->id === $selectedNodeId ? 'ring-2 ring-sky-700' : '' }}"
+                        class="ax-card p-3.5 w-full text-left block {{ $n->id === $selectedNodeId ? 'ring-2 ring-sky-700' : '' }}"
                         aria-label="Buka detail {{ $n->name }}">
                         <span class="flex items-start justify-between gap-2">
                             <span class="min-w-0 block">
-                                <span class="block text-sm font-bold text-zinc-950 truncate">{{ $n->name }}</span>
-                                <span class="block label truncate">{{ $n->location ?: 'Lokasi belum diisi' }}</span>
+                                <span class="block text-sm font-bold text-white truncate">{{ $n->name }}</span>
+                                <span class="block ax-label truncate">{{ $n->location ?: 'Lokasi belum diisi' }}</span>
                             </span>
-                            <span data-f="badge" class="badge {{ $n->is_active ? 'badge-crit' : 'badge-mute' }}">{{ $n->is_active ? 'Offline' : 'Nonaktif' }}</span>
+                            <span data-f="badge" class="ax-badge {{ $n->is_active ? 'ax-badge-crit' : 'ax-badge-mute' }}">{{ $n->is_active ? 'Offline' : 'Nonaktif' }}</span>
                         </span>
                         <span class="flex items-end justify-between mt-2">
                             <span class="block">
-                                <span class="label">Laju paket</span>
+                                <span class="ax-label">Laju paket</span>
                                 <span data-f="pps" class="mono text-2xl font-bold block">-</span>
                             </span>
                             <span class="block text-right">
-                                <span class="label">Skor anomali</span>
+                                <span class="ax-label">Skor anomali</span>
                                 <span data-f="anom" class="mono text-lg font-bold block">-</span>
                             </span>
                         </span>
-                        <span class="block w-full h-14 surface-well mt-2"><canvas class="w-full h-full block"></canvas></span>
+                        <span class="block w-full h-14 ax-card-2 mt-2"><canvas class="w-full h-full block"></canvas></span>
                         <span class="grid grid-cols-2 gap-2 mt-2 text-center">
-                            <span class="block"><span data-f="rtt" class="mono text-xs font-bold block">-</span><span class="label">RTT gateway</span></span>
-                            <span class="block"><span data-f="loss" class="mono text-xs font-bold block">-</span><span class="label">Packet loss</span></span>
+                            <span class="block"><span data-f="rtt" class="mono text-xs font-bold block">-</span><span class="ax-label">RTT gateway</span></span>
+                            <span class="block"><span data-f="loss" class="mono text-xs font-bold block">-</span><span class="ax-label">Packet loss</span></span>
                         </span>
-                        <span data-f="seen" class="block label mt-2">Belum ada data</span>
+                        <span data-f="seen" class="block ax-label mt-2">Belum ada data</span>
                     </button>
                 </form>
             @endforeach
@@ -70,62 +70,62 @@
 
 <div class="pt-1 flex flex-wrap items-center justify-between gap-2">
     <div>
-        <h2 class="text-sm font-bold text-zinc-900">Detail: {{ $currentNode?->name ?? '-' }}</h2>
+        <h2 class="text-sm font-bold text-white">Detail: {{ $currentNode?->name ?? '-' }}</h2>
         <p class="label mt-0.5">Data langsung node terpilih, diperbarui setiap 1 detik</p>
     </div>
     <div class="flex items-center gap-2">
-        <span id="live-state"><span class="badge badge-mute">Memeriksa…</span></span>
-        <a href="{{ route('attack.index') }}" class="btn btn-quiet">Deteksi serangan</a>
+        <span id="live-state"><span class="ax-badge ax-badge-mute">Memeriksa…</span></span>
+        <a href="{{ route('attack.index') }}" class="ax-btn ax-btn-ghost">Deteksi serangan</a>
     </div>
 </div>
 
-<div class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-    <div class="surface-card p-3.5">
-        <span class="label">Laju paket</span>
+<div class="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-6 gap-3">
+    <div class="ax-card p-3.5">
+        <span class="ax-label">Laju paket</span>
         <div id="val-pps" class="mono text-2xl font-bold mt-1">0</div>
         <div class="label mt-1">pkt/s</div>
     </div>
-    <div class="surface-card p-3.5">
-        <span class="label">RTT gateway</span>
+    <div class="ax-card p-3.5">
+        <span class="ax-label">RTT gateway</span>
         <div id="val-rtt" class="mono text-2xl font-bold mt-1">0.0</div>
         <div class="label mt-1">ms</div>
     </div>
-    <div class="surface-card p-3.5">
-        <span class="label">Packet loss</span>
+    <div class="ax-card p-3.5">
+        <span class="ax-label">Packet loss</span>
         <div id="val-loss" class="mono text-2xl font-bold mt-1">0.0%</div>
         <div id="sub-loss" class="label mt-1">Link normal</div>
     </div>
-    <div class="surface-card p-3.5">
-        <span class="label">Upload telemetri</span>
+    <div class="ax-card p-3.5">
+        <span class="ax-label">Upload telemetri</span>
         <div id="val-ul" class="mono text-2xl font-bold mt-1">0.0</div>
         <div class="label mt-1">Kbps ke server</div>
     </div>
-    <div class="surface-card p-3.5">
-        <span class="label">Rogue AP</span>
-        <div id="val-rogue" class="mono text-2xl font-bold mt-1 text-emerald-800">BERSIH</div>
+    <div class="ax-card p-3.5">
+        <span class="ax-label">Rogue AP</span>
+        <div id="val-rogue" class="mono text-2xl font-bold mt-1 text-emerald-400">BERSIH</div>
         <div id="sub-rogue" class="label mt-1 mono truncate">Tidak ada BSSID palsu</div>
     </div>
-    <div class="surface-card p-3.5">
-        <span class="label">Skor anomali (z)</span>
+    <div class="ax-card p-3.5">
+        <span class="ax-label">Skor anomali (z)</span>
         <div id="val-anomaly" class="mono text-2xl font-bold mt-1">0.0</div>
         <div id="sub-anomaly" class="label mt-1">Menunggu baseline</div>
     </div>
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
-    <div class="lg:col-span-8 surface-card p-3.5">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#C9C9CE] pb-2 mb-3">
+    <div class="lg:col-span-8 ax-card p-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#1f1f2e] pb-2 mb-3">
             <span id="chart-title" class="text-sm font-semibold">Laju paket</span>
-            <span id="chart-scale" class="mono text-[11px] text-zinc-600">Skala Y: 10</span>
+            <span id="chart-scale" class="mono text-[11px] text-[#9ca3af]">Skala Y: 10</span>
         </div>
         <div id="chart-tabs" class="flex flex-wrap gap-1.5 mb-3" role="tablist" aria-label="Pilih metrik grafik"></div>
-        <div class="w-full h-[300px] surface-well">
+        <div class="w-full h-[220px] sm:h-[280px] ax-card-2">
             <canvas id="chartCanvas" class="w-full h-full block"></canvas>
         </div>
     </div>
 
-    <div class="lg:col-span-4 surface-card p-3.5">
-        <div class="flex items-center justify-between border-b border-[#C9C9CE] pb-2 mb-3">
+    <div class="lg:col-span-4 ax-card p-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#1f1f2e] pb-2 mb-3">
             <span class="text-sm font-semibold">Server target node ini</span>
             <a href="{{ route('servers.index') }}" class="text-xs font-semibold underline">Kelola</a>
         </div>
@@ -134,14 +134,14 @@
         @else
             <ul class="space-y-2">
                 @foreach($nodeServers as $s)
-                    <li class="surface-well p-2.5 flex items-center justify-between gap-2" data-server-id="{{ $s->id }}">
+                    <li class="ax-card-2 p-2.5 flex items-center justify-between gap-2" data-server-id="{{ $s->id }}">
                         <div class="min-w-0">
-                            <div class="text-xs font-semibold text-zinc-950 truncate">{{ $s->name }}</div>
-                            <div class="mono text-[11px] text-zinc-600 truncate">{{ strtoupper($s->type) }} {{ $s->address() }}</div>
+                            <div class="text-xs font-semibold text-white truncate">{{ $s->name }}</div>
+                            <div class="mono text-[11px] text-[#9ca3af] truncate">{{ strtoupper($s->type) }} {{ $s->address() }}</div>
                         </div>
                         <div class="text-right shrink-0">
-                            <span data-role="state" class="badge badge-mute">…</span>
-                            <div data-role="latency" class="mono text-[11px] text-zinc-600 mt-0.5">-</div>
+                            <span data-role="state" class="ax-badge ax-badge-mute">…</span>
+                            <div data-role="latency" class="mono text-[11px] text-[#9ca3af] mt-0.5">-</div>
                         </div>
                     </li>
                 @endforeach
@@ -150,13 +150,13 @@
     </div>
 </div>
 
-<div class="surface-card p-3.5">
-    <div class="flex items-center justify-between border-b border-[#C9C9CE] pb-2 mb-3">
+<div class="ax-card p-3.5">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#1f1f2e] pb-2 mb-3">
         <span class="text-sm font-semibold">Anomali terbaru</span>
         <a href="{{ route('logs.index', ['category' => 'AI_ANOMALY']) }}" class="text-xs font-semibold underline">Lihat semua</a>
     </div>
     <ul id="anomaly-list" class="space-y-2 text-xs">
-        <li class="label">Belum ada anomali terdeteksi.</li>
+        <li class="ax-label">Belum ada anomali terdeteksi.</li>
     </ul>
 </div>
 @endsection
@@ -197,7 +197,7 @@
     function paintTabs() {
         tabs.querySelectorAll('button').forEach(b => {
             const on = b.dataset.metric === currentMetric;
-            b.className = 'btn !py-1 !px-2.5 ' + (on ? '' : 'btn-quiet');
+            b.className = 'ax-btn !py-1 !px-2.5 ' + (on ? 'ax-btn-primary' : 'ax-btn-ghost');
             b.setAttribute('aria-selected', String(on));
         });
         document.getElementById('chart-title').textContent = METRICS[currentMetric].label + ' (' + METRICS[currentMetric].unit + ')';
@@ -219,11 +219,9 @@
         if (points.length < 2) return;
         cx.beginPath();
         cx.moveTo(points[0].x, points[0].y);
-        for (let i = 0; i < points.length - 1; i++) {
-            const p0 = points[i === 0 ? i : i - 1], p1 = points[i], p2 = points[i + 1];
-            const p3 = points[i + 2 < points.length ? i + 2 : i + 1];
-            cx.bezierCurveTo(p1.x + (p2.x - p0.x) / 6, p1.y + (p2.y - p0.y) / 6,
-                             p2.x - (p3.x - p1.x) / 6, p2.y - (p3.y - p1.y) / 6, p2.x, p2.y);
+        // Segmen garis yang lebih tegas agar grafik tidak tampak terlalu bergelombang.
+        for (let i = 1; i < points.length; i++) {
+            cx.lineTo(points[i].x, points[i].y);
         }
     }
 
@@ -238,17 +236,21 @@
         const maxData = Math.max(m.min, Math.ceil(Math.max(0, ...values, m.ref ? m.ref * 1.2 : 0) * 1.2));
         document.getElementById('chart-scale').textContent = 'Skala Y: ' + maxData;
 
-        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.font = '10px "IBM Plex Mono", monospace';
         for (let r = 0; r <= 5; r++) {
             const y = padT + (plotH / 5) * r;
-            ctx.strokeStyle = r === 5 ? '#D4D4D8' : '#EEEEF0'; ctx.lineWidth = 1;
+            ctx.strokeStyle = r === 5 ? 'rgba(130,170,225,.30)' : 'rgba(130,170,225,.11)'; ctx.lineWidth = 1;
             ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
-            ctx.fillStyle = '#8A8A92'; ctx.textAlign = 'right';
+            ctx.fillStyle = '#829bbc'; ctx.textAlign = 'right';
             ctx.fillText((maxData - (maxData / 5) * r).toFixed(maxData < 10 ? 1 : 0), padL - 8, y + 3);
         }
         if (history.length < 2) {
-            ctx.fillStyle = '#8A8A92'; ctx.textAlign = 'center';
-            ctx.fillText('Menunggu data dari node…', padL + plotW / 2, padT + plotH / 2);
+            ctx.fillStyle = '#a8bfdc'; ctx.textAlign = 'center';
+            ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText('Menunggu data dari node', padL + plotW / 2, padT + plotH / 2 - 4);
+            ctx.font = '10px "IBM Plex Mono", monospace';
+            ctx.fillStyle = '#6f89ad';
+            ctx.fillText('Grafik akan muncul saat telemetri diterima', padL + plotW / 2, padT + plotH / 2 + 17);
             return;
         }
 
@@ -258,12 +260,12 @@
 
         // Label waktu di sumbu X
         const every = Math.max(1, Math.ceil(history.length / 6));
-        ctx.fillStyle = '#8A8A92'; ctx.textAlign = 'center';
+        ctx.fillStyle = '#829bbc'; ctx.textAlign = 'center';
         history.forEach((d, i) => { if (i % every === 0 || i === history.length - 1) ctx.fillText(d.time || '', pts[i].x, padT + plotH + 16); });
 
         // Area gradasi
         const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
-        grad.addColorStop(0, 'rgba(3,105,161,0.22)'); grad.addColorStop(1, 'rgba(3,105,161,0.02)');
+        grad.addColorStop(0, 'rgba(28,133,255,0.34)'); grad.addColorStop(1, 'rgba(28,133,255,0.015)');
         ctx.save(); smoothLine(ctx, pts);
         ctx.lineTo(pts[pts.length - 1].x, padT + plotH); ctx.lineTo(pts[0].x, padT + plotH); ctx.closePath();
         ctx.fillStyle = grad; ctx.fill(); ctx.restore();
@@ -277,25 +279,25 @@
 
         // Kurva utama
         ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-        ctx.strokeStyle = '#0369A1'; ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#2697ff'; ctx.lineWidth = 2.4;
         smoothLine(ctx, pts); ctx.stroke();
 
         // Titik; merah bila melewati batas
         pts.forEach((p, i) => {
             const over = m.ref && values[i] >= m.ref;
             ctx.beginPath(); ctx.arc(p.x, p.y, over ? 4 : 2, 0, Math.PI * 2);
-            ctx.fillStyle = over ? '#DC2626' : '#0369A1'; ctx.fill();
+            ctx.fillStyle = over ? '#ff718e' : '#67bdff'; ctx.fill();
         });
 
         // Legenda
         let lx = padL; const ly = 8;
         ctx.font = '11px Inter, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        const legend = [{ color: '#0369A1', label: m.label, dash: false }];
+        const legend = [{ color: '#2697ff', label: m.label, dash: false }];
         if (m.ref) legend.push({ color: '#D97706', label: m.refLabel, dash: true });
         legend.forEach(it => {
             ctx.strokeStyle = it.color; ctx.lineWidth = 2; ctx.setLineDash(it.dash ? [4, 3] : []);
             ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 16, ly); ctx.stroke(); ctx.setLineDash([]);
-            ctx.fillStyle = '#52525B'; ctx.fillText(it.label, lx + 20, ly + 1);
+            ctx.fillStyle = '#a9bfdc'; ctx.fillText(it.label, lx + 20, ly + 1);
             lx += 20 + ctx.measureText(it.label).width + 18;
         });
         ctx.textBaseline = 'alphabetic';
@@ -305,7 +307,7 @@
     function setLive(text, cls) {
         const box = document.getElementById('live-state');
         const el = document.createElement('span');
-        el.className = 'badge ' + cls;
+        el.className = 'ax-badge ' + cls;
         el.textContent = text;
         box.replaceChildren(el);
     }
@@ -314,7 +316,7 @@
         score = num(score);
         const v = document.getElementById('val-anomaly');
         v.textContent = score.toFixed(1);
-        v.className = 'mono text-2xl font-bold mt-1 ' + (score >= 8 ? 'text-red-700' : score >= 4 ? 'text-amber-700' : 'text-zinc-950');
+        v.className = 'mono text-2xl font-bold mt-1 ' + (score >= 8 ? 'text-red-400' : score >= 4 ? 'text-amber-400' : 'text-white');
         document.getElementById('sub-anomaly').textContent = score >= 4 ? 'Menyimpang dari baseline' : 'Normal';
 
         const list = document.getElementById('anomaly-list');
@@ -329,7 +331,7 @@
             const li = document.createElement('li');
             li.className = 'flex items-start gap-2';
             const b = document.createElement('span');
-            b.className = 'badge ' + (it.severity === 'CRITICAL' ? 'badge-crit' : 'badge-warn');
+            b.className = 'ax-badge ' + (it.severity === 'CRITICAL' ? 'ax-badge-crit' : 'ax-badge-warn');
             b.textContent = it.severity === 'CRITICAL' ? 'Kritis' : 'Peringatan';
             const t = document.createElement('span');
             t.className = 'mono';
@@ -347,13 +349,13 @@
         const loss = num(d.packet_loss);
         const lossEl = document.getElementById('val-loss');
         lossEl.textContent = loss.toFixed(1) + '%';
-        lossEl.className = 'mono text-2xl font-bold mt-1 ' + (loss >= 25 ? 'text-red-700' : loss >= 10 ? 'text-amber-700' : 'text-zinc-950');
+        lossEl.className = 'mono text-2xl font-bold mt-1 ' + (loss >= 25 ? 'text-red-400' : loss >= 10 ? 'text-amber-400' : 'text-white');
         document.getElementById('sub-loss').textContent = loss >= 25 ? 'Link terdegradasi / interferensi' : loss >= 10 ? 'Mulai tinggi' : 'Link normal';
 
         const rogue = num(d.rogue_ap_count) > 0;
         const rEl = document.getElementById('val-rogue');
         rEl.textContent = rogue ? 'TERDETEKSI' : 'BERSIH';
-        rEl.className = 'mono text-2xl font-bold mt-1 ' + (rogue ? 'text-red-700' : 'text-emerald-800');
+        rEl.className = 'mono text-2xl font-bold mt-1 ' + (rogue ? 'text-red-400' : 'text-emerald-400');
         document.getElementById('sub-rogue').textContent = rogue ? (d.rogue_bssid || 'BSSID tidak diketahui') : 'Tidak ada BSSID palsu';
     }
 
@@ -362,14 +364,14 @@
             const res = await fetch('/api/wifi-sensing/stream');
             const json = await res.json();
             if (!json.online || !json.latest) {
-                setLive('Offline', 'badge-crit');
+                setLive('Offline', 'ax-badge-crit');
                 lastHistory = [];
                 drawChart([]);
                 return;
             }
             lastHistory = json.history || [];
             const L = json.latest;
-            setLive(num(L.anomaly_score) >= 4 ? 'Online · anomali' : 'Online · stabil', num(L.anomaly_score) >= 4 ? 'badge-warn' : 'badge-ok');
+            setLive(num(L.anomaly_score) >= 4 ? 'Online · anomali' : 'Online · stabil', num(L.anomaly_score) >= 4 ? 'ax-badge-warn' : 'ax-badge-ok');
             renderStats(L);
             renderAnomaly(L.anomaly_score, json.anomalies || []);
             drawChart(lastHistory);
@@ -384,15 +386,30 @@
         cx.clearRect(0, 0, w, h);
         const pad = 4;
         if (!online || series.length < 2) {
-            cx.strokeStyle = '#D4D4D8'; cx.lineWidth = 1;
+            cx.strokeStyle = 'rgba(103,189,255,.42)'; cx.lineWidth = 1;
             cx.beginPath(); cx.moveTo(pad, h - pad); cx.lineTo(w - pad, h - pad); cx.stroke();
             return;
         }
         const max = Math.max(5, ...series);
         const step = (w - 2 * pad) / (series.length - 1);
         const pts = series.map((v, i) => ({ x: pad + i * step, y: pad + (h - 2 * pad) * (1 - v / max) }));
-        cx.lineJoin = 'round'; cx.lineCap = 'round'; cx.strokeStyle = '#0369A1'; cx.lineWidth = 2;
+        // Blue gradient area + crisp electric-blue line, matching the main dashboard chart.
+        const area = cx.createLinearGradient(0, pad, 0, h - pad);
+        area.addColorStop(0, 'rgba(35,145,255,.34)');
+        area.addColorStop(1, 'rgba(35,145,255,.015)');
+        cx.save();
+        smoothLine(cx, pts);
+        cx.lineTo(pts[pts.length - 1].x, h - pad);
+        cx.lineTo(pts[0].x, h - pad);
+        cx.closePath();
+        cx.fillStyle = area;
+        cx.fill();
+        cx.restore();
+        cx.lineJoin = 'round'; cx.lineCap = 'round';
+        cx.strokeStyle = '#39a5ff'; cx.lineWidth = 2;
+        cx.shadowColor = 'rgba(35,145,255,.28)'; cx.shadowBlur = 5;
         smoothLine(cx, pts); cx.stroke();
+        cx.shadowBlur = 0;
     }
 
     async function pollOverview() {
@@ -404,12 +421,12 @@
                 if (!card) return;
                 const set = (f, t) => { const el = card.querySelector('[data-f="' + f + '"]'); if (el) el.textContent = t; };
                 const L = n.latest;
-                let txt = 'Offline', cls = 'badge-crit';
-                if (!n.active) { txt = 'Nonaktif'; cls = 'badge-mute'; }
-                else if (L && num(L.anomaly_score) >= 4) { txt = 'Anomali'; cls = 'badge-warn'; }
-                else if (L) { txt = 'Online'; cls = 'badge-ok'; }
+                let txt = 'Offline', cls = 'ax-badge-crit';
+                if (!n.active) { txt = 'Nonaktif'; cls = 'ax-badge-mute'; }
+                else if (L && num(L.anomaly_score) >= 4) { txt = 'Anomali'; cls = 'ax-badge-warn'; }
+                else if (L) { txt = 'Online'; cls = 'ax-badge-ok'; }
                 const badge = card.querySelector('[data-f="badge"]');
-                badge.className = 'badge ' + cls;
+                badge.className = 'ax-badge ' + cls;
                 badge.textContent = txt;
 
                 set('pps', L ? num(L.pps) + ' pkt/s' : '-');
@@ -427,7 +444,7 @@
     }
 
     /* ---------- Status server target node terpilih ---------- */
-    const SRV_CLS = { UP: 'badge-ok', DOWN: 'badge-crit', UNKNOWN: 'badge-mute', STALE: 'badge-warn', DISABLED: 'badge-mute' };
+    const SRV_CLS = { UP: 'ax-badge-ok', DOWN: 'ax-badge-crit', UNKNOWN: 'ax-badge-mute', STALE: 'ax-badge-warn', DISABLED: 'ax-badge-mute' };
     const SRV_TXT = { UP: 'UP', DOWN: 'DOWN', UNKNOWN: 'Belum dicek', STALE: 'Data basi', DISABLED: 'Nonaktif' };
     async function pollServers() {
         if (!document.querySelector('[data-server-id]')) return;
@@ -438,7 +455,7 @@
                 const row = document.querySelector('li[data-server-id="' + s.id + '"]');
                 if (!row) return;
                 const st = row.querySelector('[data-role="state"]');
-                st.className = 'badge ' + (SRV_CLS[s.state] || 'badge-mute');
+                st.className = 'ax-badge ' + (SRV_CLS[s.state] || 'ax-badge-mute');
                 st.textContent = SRV_TXT[s.state] || s.state;
                 row.querySelector('[data-role="latency"]').textContent = s.latency != null ? Math.round(s.latency) + ' ms' : '-';
             });

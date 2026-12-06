@@ -8,19 +8,19 @@
     <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
         <div>
             <h1 class="page-title">Manajemen Voucher Hotspot</h1>
-            <p class="label mt-1">Buat, pantau, dan cabut kode akses Captive Portal untuk klien router ESP32.</p>
+            <p class="label mt-1">Buat, pantau, dan cabut kode akses Captive Portal untuk klien router.</p>
         </div>
 
         <form action="{{ route('vouchers.generate') }}" method="POST" class="flex flex-wrap items-center gap-3">
             @csrf
             <div class="flex flex-col gap-1">
-                <label class="label">Jumlah</label>
+                <label class="ax-label">Jumlah</label>
                 <input type="number" name="count" value="5" min="1" max="50" required
-                       class="surface-well px-3 py-2 text-xs w-24 mono">
+                       class="ax-card-2 px-3 py-2 text-xs w-24 mono">
             </div>
             <div class="flex flex-col gap-1">
-                <label class="label">Durasi (Menit)</label>
-                <select name="duration_minutes" class="surface-well px-3 py-2 text-xs">
+                <label class="ax-label">Durasi (Menit)</label>
+                <select name="duration_minutes" class="ax-card-2 px-3 py-2 text-xs">
                     <option value="15">15 Menit</option>
                     <option value="30">30 Menit</option>
                     <option value="60" selected>1 Jam (60m)</option>
@@ -29,47 +29,47 @@
                     <option value="1440">24 Jam (1440m)</option>
                 </select>
             </div>
-            <button class="btn">Generate</button>
+            <button class="ax-btn">Generate</button>
         </form>
     </div>
 
     <!-- Alert flash -->
     @if(session('success'))
-        <div class="surface-card border-l-4 border-l-emerald-700 px-4 py-3 mb-6 text-sm text-zinc-900">
+        <div class="ax-card border-l-4 border-l-emerald-700 px-4 py-3 mb-6 text-sm text-white">
             {{ session('success') }}
         </div>
     @endif
     @if(session('error'))
-        <div class="surface-card border-l-4 border-l-red-700 px-4 py-3 mb-6 text-sm text-red-900">
+        <div class="ax-card border-l-4 border-l-red-700 px-4 py-3 mb-6 text-sm text-red-400">
             {{ session('error') }}
         </div>
     @endif
 
 <!-- Kartu ringkasan statistik -->
 <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-    <div class="surface-card p-4">
-        <span class="label">Total Voucher</span>
+    <div class="ax-card p-4">
+        <span class="ax-label">Total Voucher</span>
         <div class="mono text-xl font-bold mt-1">{{ $stats['total'] }}</div>
     </div>
-    <div class="surface-card p-4">
-        <span class="label">Tersedia (Unused)</span>
-        <div class="mono text-xl font-bold mt-1 text-zinc-950">{{ $stats['unused'] }}</div>
+    <div class="ax-card p-4">
+        <span class="ax-label">Tersedia (Unused)</span>
+        <div class="mono text-xl font-bold mt-1 text-white">{{ $stats['unused'] }}</div>
     </div>
-    <div class="surface-card p-4">
-        <span class="label">Aktif</span>
-        <div class="mono text-xl font-bold mt-1 text-emerald-700">{{ $stats['active'] }}</div>
+    <div class="ax-card p-4">
+        <span class="ax-label">Aktif</span>
+        <div class="mono text-xl font-bold mt-1 text-emerald-400">{{ $stats['active'] }}</div>
     </div>
-    <div class="surface-card p-4">
-        <span class="label">Kedaluwarsa</span>
-        <div class="mono text-xl font-bold mt-1 text-red-700">{{ $stats['expired'] }}</div>
+    <div class="ax-card p-4">
+        <span class="ax-label">Kedaluwarsa</span>
+        <div class="mono text-xl font-bold mt-1 text-red-400">{{ $stats['expired'] }}</div>
     </div>
 </div>
 
 <!-- Filter status + pencarian -->
-<div class="surface-card p-4 mb-6">
+<div class="ax-card p-4 mb-6">
     <form method="GET" class="flex flex-wrap items-center gap-3">
         <label class="label hidden sm:block">Status</label>
-        <select name="status" class="surface-well px-3 py-2 text-xs" onchange="this.form.submit()">
+        <select name="status" class="ax-card-2 px-3 py-2 text-xs" onchange="this.form.submit()">
             <option value="all" {{ $status === 'all' ? 'selected' : '' }}>Semua Status</option>
             <option value="unused" {{ $status === 'unused' ? 'selected' : '' }}>Tersedia</option>
             <option value="active" {{ $status === 'active' ? 'selected' : '' }}>Aktif</option>
@@ -79,11 +79,11 @@
             <label class="label hidden sm:block">Cari kode / MAC</label>
             <input type="search" name="search" value="{{ $search }}"
                    placeholder="Kode voucher atau MAC…"
-                   class="surface-well px-3 py-2 text-xs w-full md:w-48 mono">
+                   class="ax-card-2 px-3 py-2 text-xs w-full md:w-48 mono">
         </div>
-        <button type="submit" class="btn btn-quiet text-xs">Cari</button>
+        <button type="submit" class="ax-btn ax-btn-ghost text-xs">Cari</button>
         @if($search !== '')
-            <a href="{{ route('vouchers.index', ['status' => $status]) }}" class="btn btn-quiet text-xs">Reset</a>
+            <a href="{{ route('vouchers.index', ['status' => $status]) }}" class="ax-btn ax-btn-ghost text-xs">Reset</a>
         @endif
     </form>
     <div class="mt-3 flex flex-wrap gap-2">
@@ -92,15 +92,15 @@
                   onsubmit="return confirm('Hapus SEMUA voucher kedaluwarsa? Tindakan tidak dapat dibatalkan.')"
                   class="inline">
                 @csrf @method('DELETE')
-                <button class="btn btn-danger text-xs">Hapus Semua Expired</button>
+                <button class="ax-btn ax-btn-danger text-xs">Hapus Semua Expired</button>
             </form>
         @endif
     </div>
 </div>
 
 <!-- Tabel voucher -->
-<div class="surface-card overflow-x-auto">
-    <table class="data-table w-full">
+<div class="ax-card overflow-x-auto">
+    <table class="ax-table w-full">
         <thead>
             <tr>
                 <th>Kode Voucher</th>
@@ -122,12 +122,12 @@
                     <td>
                         @php
                             $badge = [
-                                'unused' => ['badge-mute', 'Tersedia'],
-                                'active' => ['badge-ok', 'Aktif'],
-                                'expired' => ['badge-crit', 'Kedaluwarsa'],
-                            ][$v->status] ?? ['badge-mute', '-'];
+                                'unused' => ['ax-badge-mute', 'Tersedia'],
+                                'active' => ['ax-badge-ok', 'Aktif'],
+                                'expired' => ['ax-badge-crit', 'Kedaluwarsa'],
+                            ][$v->status] ?? ['ax-badge-mute', '-'];
                         @endphp
-                        <span class="badge {{ $badge[0] }}">{{ $badge[1] }}</span>
+                        <span class="ax-badge {{ $badge[0] }}">{{ $badge[1] }}</span>
                     </td>
                     <td class="mono text-xs">{{ $v->mac_address ?? '-' }}</td>
                     <td>{{ $v->node?->name ?? '-' }}</td>
@@ -143,7 +143,7 @@
                     <td class="text-right">
                         <div class="flex flex-wrap justify-end gap-1.5">
                             <!-- Salin kode -->
-                            <button class="btn btn-quiet text-xs" onclick="copyCode('{{ $v->code }}', this)" title="Salin kode voucher">
+                            <button class="ax-btn ax-btn-ghost text-xs" onclick="copyCode('{{ $v->code }}', this)" title="Salin kode voucher">
                                 <svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
                                 Salin
                             </button>
@@ -152,13 +152,13 @@
                                     <form method="POST" action="{{ route('vouchers.revoke', $v) }}"
                                           onsubmit="return confirm('Cabut akses voucher {{ $v->code }}? Perangkat akan dicabut dan dikembalikan ke status menunggu.')">
                                         @csrf @method('PATCH')
-                                        <button class="btn btn-danger text-xs">Cabut Akses</button>
+                                        <button class="ax-btn ax-btn-danger text-xs">Cabut Akses</button>
                                     </form>
                                 @endif
                                 <form method="POST" action="{{ route('vouchers.destroy', $v) }}"
                                       onsubmit="return confirm('Hapus voucher {{ $v->code }}?')">
                                     @csrf @method('DELETE')
-                                    <button class="btn btn-quiet text-xs">Hapus</button>
+                                    <button class="ax-btn ax-btn-ghost text-xs">Hapus</button>
                                 </form>
                             @endif
                         </div>
@@ -183,7 +183,7 @@
 function copyCode(code, btn) {
     navigator.clipboard.writeText(code).then(function () {
         const old = btn.innerHTML;
-        btn.innerHTML = '<span class="text-emerald-700 font-bold">Disalin!</span>';
+        btn.innerHTML = '<span class="text-emerald-400 font-bold">Disalin!</span>';
         btn.classList.add('bg-emerald-100');
         setTimeout(function () {
             btn.innerHTML = old;

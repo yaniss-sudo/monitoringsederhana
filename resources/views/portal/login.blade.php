@@ -4,8 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <meta name="theme-color" content="#102b59">
-    <title>Login WiFi — {{ $ssid ?? 'WiFi Hotspot' }}</title>
+    <meta name="theme-color" content="#060e20">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <title>Login Voucher — AXEN</title>
     <style>
         :root {
             color-scheme: light;
@@ -204,16 +207,61 @@
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
         }
+
+        /* AXEN dark aurora portal skin */
+        :root { color-scheme:dark; --navy:#07152d;--navy-deep:#050d1e;--blue:#1685ff;--blue-hover:#2d9bff;--ink:#eaf2ff;--muted:#8fa7c9;--line:rgba(130,174,238,.2);--surface:#0d1d38;--danger:#ff829b;--danger-bg:rgba(166,39,73,.16);--success:#45d6a4; }
+        body {font-family:Inter,sans-serif;color:var(--ink);background:radial-gradient(ellipse at 16% 14%,rgba(25,107,255,.22),transparent 38%),radial-gradient(ellipse at 88% 82%,rgba(0,190,255,.16),transparent 36%),linear-gradient(135deg,#050b18,#091a35 58%,#061127)}
+        body::before,body::after {position:fixed;z-index:-1;content:"";pointer-events:none;border-radius:50%;filter:blur(58px);opacity:.6}
+        body::before {width:55vw;height:40vw;top:-18vw;left:18vw;background:radial-gradient(ellipse,rgba(22,111,255,.38),transparent 70%);animation:portalAurora 20s ease-in-out infinite alternate}
+        body::after {width:48vw;height:38vw;right:-18vw;bottom:-20vw;background:radial-gradient(ellipse,rgba(0,195,255,.25),transparent 70%);animation:portalAurora2 24s ease-in-out infinite alternate}
+        @keyframes portalAurora {to{transform:translate(14vw,17vw) rotate(12deg)}}
+        @keyframes portalAurora2 {to{transform:translate(-14vw,-12vw) scale(1.14)}}
+        .topbar {min-height:150px;font-family:Inter,sans-serif;padding:30px 20px 65px;background:linear-gradient(110deg,rgba(5,15,34,.96),rgba(10,36,76,.9),rgba(7,20,43,.96));border-bottom:1px solid rgba(104,165,255,.18)}
+        .topbar::before,.topbar::after {border-color:rgba(94,164,255,.14);box-shadow:0 0 0 35px rgba(40,117,220,.035),0 0 0 75px rgba(40,117,220,.025)}
+        .brand-mark {color:#64b5ff}
+        .brand-name {color:#f1f7ff;font-size:27px;letter-spacing:.16em;font-weight:800}
+        .brand-name span {color:#91c9ff}
+        main {margin-top:-32px}
+        .login-card {background:linear-gradient(145deg,rgba(13,31,61,.97),rgba(7,19,40,.98));border:1px solid rgba(125,174,239,.2);border-radius:22px;box-shadow:0 28px 85px rgba(0,0,0,.38),inset 0 1px rgba(255,255,255,.035);backdrop-filter:blur(20px)}
+        .hero-icon {color:#56aaff;filter:drop-shadow(0 8px 22px rgba(34,132,255,.28))}
+        h1 {color:#f1f7ff}
+        .subtitle {color:#9ab0d0}
+        .subtitle strong {color:#c9e2ff}
+        .rule {background:linear-gradient(90deg,transparent,#29466e 12%,#29466e 88%,transparent)}
+        .field-label {color:#d6e6fb}
+        .input-wrap {background:#07162d;border-color:#2a466c}
+        .input-wrap:focus-within {border-color:#3d9aff;box-shadow:0 0 0 4px rgba(45,137,255,.14)}
+        .input-icon {color:#81a8d8;border-color:#233e63}
+        .voucher-input {color:#f0f6ff}
+        .voucher-input::placeholder {color:#6883a8}
+        .clear-button {color:#8da8cb}
+        .clear-button:hover {background:#152c4d;color:#d8eaff}
+        .field-meta {color:#7892b7}
+        .submit-button {background:linear-gradient(105deg,#1685ff,#155bc5);box-shadow:0 10px 28px rgba(15,105,226,.26)}
+        .submit-button:hover {filter:brightness(1.1);box-shadow:0 14px 32px rgba(15,105,226,.34)}
+        .notice {background:rgba(20,56,103,.38);border:1px solid rgba(94,157,236,.18);color:#b6cbe8}
+        .notice svg {color:#56aaff}
+        .feedback {background:var(--danger-bg);border-color:rgba(255,112,145,.24);color:#ff9eb1}
+        .features {color:#a8c0e2}
+        .feature svg {color:#6db5ff}
+        .feature strong {color:#e1edff}
+        .feature + .feature {border-color:rgba(127,169,225,.2)}
+        footer {color:#8ca5c9}
+        .powered::before,.powered::after {background:#29466e}
+        .footer-brand {color:#607fa9;letter-spacing:.16em}
+        @media(max-width:600px){.topbar{min-height:132px}.login-card{background:rgba(9,25,50,.98)}}
+        @media(prefers-reduced-motion:reduce){body::before,body::after{animation:none}}
+
     </style>
 </head>
 <body>
     <header class="topbar">
-        <div class="brand" aria-label="WiFi Hotspot">
+        <div class="brand" aria-label="AXEN">
             <svg class="brand-mark" viewBox="0 0 48 48" fill="none" aria-hidden="true">
                 <path d="M5 17.5C15.8 7.9 32.2 7.9 43 17.5M11.5 24C18.6 17.7 29.4 17.7 36.5 24M18 30.5C21.5 27.4 26.5 27.4 30 30.5" stroke="currentColor" stroke-width="4.2" stroke-linecap="round"/>
                 <circle cx="24" cy="37" r="3.5" fill="currentColor"/>
             </svg>
-            <div class="brand-name">WiFi <span>Hotspot</span></div>
+            <div class="brand-name">AXEN</div>
         </div>
     </header>
 
@@ -315,7 +363,7 @@
     </main>
 
     <footer>
-        <div class="powered">Powered by WiFi Hotspot</div>
+        <div class="powered">Powered by AXEN</div>
         <div class="footer-brand">SECURE NETWORK ACCESS</div>
     </footer>
 

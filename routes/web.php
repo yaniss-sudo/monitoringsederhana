@@ -13,6 +13,7 @@ use App\Http\Controllers\NetworkSearchController;
 use App\Http\Controllers\NodeController;
 use App\Http\Controllers\ServerController;
 use App\Http\Controllers\SpeedTestController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TelegramController;
 use App\Http\Controllers\VoucherController;
 use Illuminate\Support\Facades\Route;
@@ -103,6 +104,10 @@ Route::middleware('auth')->group(function () {
 
         // Tes notifikasi Telegram
         Route::post('/telegram/test', [TelegramController::class, 'test'])->name('telegram.test');
+
+        // Profil pengguna (admin saja yang bisa mengedit)
+        Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+        Route::post('/profile/update', [ProfileController::class, 'update'])->name('profile.update');
 
         // Manajemen node (token ESP32)
         Route::get('/nodes', [NodeController::class, 'index'])->name('nodes.index');

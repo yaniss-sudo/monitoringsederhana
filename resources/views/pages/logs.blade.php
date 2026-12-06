@@ -32,7 +32,7 @@
             'SPEED_TEST'       => 'Speed test',
         ],
     ];
-    $sevClass = ['INFO' => 'badge-info', 'WARNING' => 'badge-warn', 'CRITICAL' => 'badge-crit'];
+    $sevClass = ['INFO' => 'ax-badge-info', 'WARNING' => 'ax-badge-warn', 'CRITICAL' => 'ax-badge-crit'];
     $sevText  = ['INFO' => 'Info', 'WARNING' => 'Peringatan', 'CRITICAL' => 'Kritis'];
 
     $labelFor = fn (string $cat) => $cat === 'CSI_MOTION'
@@ -46,18 +46,18 @@
     </div>
 
     <div class="flex items-center gap-2">
-        <a href="{{ route('logs.export', request()->only(['category', 'severity'])) }}" class="btn btn-quiet">Ekspor CSV</a>
+        <a href="{{ route('logs.export', request()->only(['category', 'severity'])) }}" class="ax-btn ax-btn-ghost">Ekspor CSV</a>
         @if($admin)
         <form method="POST" action="{{ route('logs.purge') }}" onsubmit="return confirm('Hapus seluruh log node ini? Tindakan ini tidak bisa dibatalkan.')">
             @csrf @method('DELETE')
-            <button class="btn btn-danger">Hapus log node ini</button>
+            <button class="ax-btn ax-btn-danger">Hapus log node ini</button>
         </form>
         @endif
     </div>
 </div>
 
-<form method="GET" action="{{ route('logs.index') }}" class="surface-card p-3 flex flex-wrap items-center gap-2">
-    <select name="category" aria-label="Kategori" class="surface-well px-3 py-1.5 text-xs">
+<form method="GET" action="{{ route('logs.index') }}" class="ax-card p-3 flex flex-wrap items-center gap-2">
+    <select name="category" aria-label="Kategori" class="ax-card-2 px-3 py-1.5 text-xs">
         <option value="">Semua kategori</option>
         @foreach($categoryGroups as $group => $items)
             <optgroup label="{{ $group }}">
@@ -68,21 +68,21 @@
         @endforeach
     </select>
 
-    <select name="severity" aria-label="Tingkat keparahan" class="surface-well px-3 py-1.5 text-xs">
+    <select name="severity" aria-label="Tingkat keparahan" class="ax-card-2 px-3 py-1.5 text-xs">
         <option value="">Semua tingkat</option>
         @foreach(['INFO' => 'Info', 'WARNING' => 'Peringatan', 'CRITICAL' => 'Kritis'] as $value => $label)
             <option value="{{ $value }}" @selected(request('severity') === $value)>{{ $label }}</option>
         @endforeach
     </select>
 
-    <button type="submit" class="btn">Terapkan filter</button>
+    <button type="submit" class="ax-btn">Terapkan filter</button>
     @if(request()->hasAny(['category', 'severity']))
-        <a href="{{ route('logs.index') }}" class="btn btn-quiet">Reset</a>
+        <a href="{{ route('logs.index') }}" class="ax-btn ax-btn-ghost">Reset</a>
     @endif
 </form>
 
-<div class="surface-card overflow-x-auto">
-    <table class="data-table w-full border-collapse text-xs">
+<div class="ax-card overflow-x-auto">
+    <table class="ax-table w-full border-collapse text-xs">
         <thead>
             <tr>
                 <th>Waktu</th>
@@ -97,27 +97,27 @@
         <tbody>
             @forelse($logs as $log)
                 <tr>
-                    <td class="mono whitespace-nowrap text-zinc-700">{{ $log->created_at->format('d M H:i:s') }}</td>
+                    <td class="mono whitespace-nowrap text-[#9ca3af]">{{ $log->created_at->format('d M H:i:s') }}</td>
                     <td class="font-semibold whitespace-nowrap">{{ $labelFor($log->category) }}</td>
-                    <td><span class="badge {{ $sevClass[$log->severity] ?? 'badge-mute' }}">{{ $sevText[$log->severity] ?? $log->severity }}</span></td>
-                    <td class="mono max-w-[260px]">{{ $log->metric_value }}@if($log->source_mac)<div class="text-[11px] text-zinc-500 mt-0.5">Sumber: {{ $log->source_mac }}</div>@endif</td>
-                    <td class="max-w-[320px] text-zinc-700 leading-relaxed">{{ $log->details }}</td>
-                    <td><span class="badge {{ $log->status === 'OPEN' ? 'badge-warn' : 'badge-ok' }}">{{ $log->status === 'OPEN' ? 'Terbuka' : 'Selesai' }}</span></td>
+                    <td><span class="ax-badge {{ $sevClass[$log->severity] ?? 'ax-badge-mute' }}">{{ $sevText[$log->severity] ?? $log->severity }}</span></td>
+                    <td class="mono max-w-[260px]">{{ $log->metric_value }}@if($log->source_mac)<div class="text-[11px] text-[#9ca3af] mt-0.5">Sumber: {{ $log->source_mac }}</div>@endif</td>
+                    <td class="max-w-[320px] text-[#9ca3af] leading-relaxed">{{ $log->details }}</td>
+                    <td><span class="ax-badge {{ $log->status === 'OPEN' ? 'ax-badge-warn' : 'ax-badge-ok' }}">{{ $log->status === 'OPEN' ? 'Terbuka' : 'Selesai' }}</span></td>
                     @if($admin)
                     <td class="text-right whitespace-nowrap">
                         <form action="{{ route('logs.toggle', $log) }}" method="POST" class="inline">
                             @csrf @method('PATCH')
-                            <button class="btn btn-quiet !py-1 !px-2.5">{{ $log->status === 'OPEN' ? 'Tandai selesai' : 'Buka lagi' }}</button>
+                            <button class="ax-btn ax-btn-ghost !py-1 !px-2.5">{{ $log->status === 'OPEN' ? 'Tandai selesai' : 'Buka lagi' }}</button>
                         </form>
                         <form action="{{ route('logs.destroy', $log) }}" method="POST" class="inline" onsubmit="return confirm('Hapus log ini?')">
                             @csrf @method('DELETE')
-                            <button class="btn btn-danger !py-1 !px-2.5">Hapus</button>
+                            <button class="ax-btn ax-btn-danger !py-1 !px-2.5">Hapus</button>
                         </form>
                     </td>
                     @endif
                 </tr>
             @empty
-                <tr><td colspan="{{ $admin ? 7 : 6 }}" class="!py-10 text-center text-zinc-600">Belum ada log. Insiden yang terdeteksi akan muncul di sini.</td></tr>
+                <tr><td colspan="{{ $admin ? 7 : 6 }}" class="!py-10 text-center text-[#9ca3af]">Belum ada log. Insiden yang terdeteksi akan muncul di sini.</td></tr>
             @endforelse
         </tbody>
     </table>
