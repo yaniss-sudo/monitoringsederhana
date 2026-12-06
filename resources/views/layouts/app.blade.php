@@ -94,6 +94,7 @@
                         ['attack.index', 'attack.*', 'Deteksi serangan', 'M12 3l8 4v5c0 5-3.5 8.5-8 9-4.5-.5-8-4-8-9V7l8-4zm0 5v4m0 4h.01'],
                         ['incidents.index', 'incidents.*', 'Incidents', 'M12 3l9 16H3L12 3zm0 6v4m0 3h.01'],
                         ['devices.index', 'devices.*', 'Devices', 'M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0M12 19.5h.01M2 9a15 15 0 0120 0'],
+                        ['vouchers.index', 'vouchers.*', 'Vouchers', 'M12 7V3M12 7l-6 6M12 7l6 6M12 7h6M12 7v6M18 18a6 6 0 00-6-6V3m0 0H3m0 0v6a6 6 0 006 6m6-6h6a6 6 0 006-6V3m0 0V3m0 0h6a6 6 0 016 6v12a6 6 0 01-6 6H18a6 6 0 01-6-6z'],
                         ['logs.index', 'logs.*', 'Logs', 'M4 6h16M4 12h16M4 18h10'],
                     ],
                     'Alat' => [

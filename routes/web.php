@@ -14,6 +14,7 @@ use App\Http\Controllers\NodeController;
 use App\Http\Controllers\ServerController;
 use App\Http\Controllers\SpeedTestController;
 use App\Http\Controllers\TelegramController;
+use App\Http\Controllers\VoucherController;
 use Illuminate\Support\Facades\Route;
 
 // Login (tamu saja). Percobaan login dibatasi 5x/menit per IP+email.
@@ -21,6 +22,11 @@ Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'show'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login')->name('login.attempt');
 });
+
+// Captive Portal: dapat diakses klien tanpa sesi admin (sebelum internet dibuka)
+Route::get('/hotspot/login', [VoucherController::class, 'showLogin'])->name('portal.login');
+Route::post('/hotspot/login', [VoucherController::class, 'processLogin'])->name('portal.process');
+Route::get('/hotspot/success', [VoucherController::class, 'showSuccess'])->name('portal.success');
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
@@ -42,6 +48,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/servers', [ServerController::class, 'index'])->name('servers.index');
     Route::get('/incidents', [IncidentController::class, 'index'])->name('incidents.index');
     Route::get('/devices', [DeviceController::class, 'index'])->name('devices.index');
+    Route::get('/vouchers', [VoucherController::class, 'index'])->name('vouchers.index');
     Route::get('/map', [MapController::class, 'index'])->name('map.index');
 
     /* ---------- Aksi ubah/hapus: hanya admin ---------- */
@@ -79,6 +86,12 @@ Route::middleware('auth')->group(function () {
         Route::delete('/devices/{device}', [DeviceController::class, 'destroy'])->name('devices.destroy');
         Route::post('/nodes/{node}/approve-connected', [DeviceController::class, 'approveConnected'])->name('devices.approve');
         Route::patch('/nodes/{node}/access', [DeviceController::class, 'access'])->name('nodes.access');
+
+        // Voucher Captive Portal
+        Route::post('/vouchers/generate', [VoucherController::class, 'generate'])->name('vouchers.generate');
+        Route::delete('/vouchers/expired', [VoucherController::class, 'purgeExpired'])->name('vouchers.purge');
+        Route::patch('/vouchers/{voucher}/revoke', [VoucherController::class, 'revoke'])->name('vouchers.revoke');
+        Route::delete('/vouchers/{voucher}', [VoucherController::class, 'destroy'])->name('vouchers.destroy');
 
         // Insiden terkorelasi
         Route::patch('/incidents/{incident}/resolve', [IncidentController::class, 'resolve'])->name('incidents.resolve');

@@ -30,6 +30,13 @@
     </div>
 </div>
 
+@if($accessModeWarning)
+<div class="surface-card border-l-4 border-l-amber-700 p-4 mb-5">
+    <span class="label text-xs">Peringatan Voucher</span>
+    <div class="mt-1 text-sm text-zinc-900">{!! $accessModeWarning !!}</div>
+</div>
+@endif
+
 @if($corrCount > 0)
 <div class="surface-card border-l-4 border-l-red-700 p-5">
     <div class="flex items-center justify-between mb-2">
@@ -133,7 +140,57 @@
         <div class="mono text-2xl font-bold mt-1">{{ $networkCount }}</div>
         <a href="{{ route('search.index') }}" class="text-xs font-semibold underline mt-1 inline-block">Kelola target AP</a>
     </div>
+    <div class="surface-card p-4">
+        <span class="label">Voucher Hotspot</span>
+        <div class="grid grid-cols-3 gap-2 text-center mt-1.5">
+            <div>
+                <div class="mono text-lg font-bold text-zinc-950">{{ $voucherStats['unused'] }}</div>
+                <span class="label text-xs">Tersedia</span>
+            </div>
+            <div>
+                <div class="mono text-lg font-bold text-emerald-700">{{ $voucherStats['active'] }}</div>
+                <span class="label text-xs">Aktif</span>
+            </div>
+            <div>
+                <div class="mono text-lg font-bold text-zinc-950">{{ $authorizedClients }}</div>
+                <span class="label text-xs">Terotorisasi</span>
+            </div>
+        </div>
+        <a href="{{ route('vouchers.index') }}" class="mt-3 btn btn-quiet w-full text-xs">Kelola Voucher</a>
+    </div>
 </div>
+
+<!-- Sesi voucher aktif terbaru -->
+@if($activeSessions->isNotEmpty())
+<div class="surface-card p-5 md:p-6">
+    <div class="flex items-center justify-between border-b border-[#C9C9CE] pb-3 mb-4">
+        <h2 class="text-sm font-bold text-zinc-900">Sesi Voucher Aktif Terbaru</h2>
+        <a href="{{ route('vouchers.index') }}" class="text-xs font-semibold underline">Kelola semua voucher</a>
+    </div>
+    <table class="data-table w-full text-sm">
+        <thead>
+            <tr>
+                <th>Kode Voucher</th>
+                <th class="mono">MAC Perangkat</th>
+                <th>Node</th>
+                <th class="mono">Kedaluwarsa</th>
+                <th class="mono text-right">Sisa Waktu</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach($activeSessions as $s)
+            <tr>
+                <td class="mono font-semibold">{{ $s->code }}</td>
+                <td class="mono">{{ $s->mac_address ?? '-' }}</td>
+                <td>{{ $s->node?->name ?? '-' }}</td>
+                <td class="mono">{{ $s->expires_at?->format('d M, H:i') ?? '-' }}</td>
+                <td class="mono text-right">{{ $s->remainingMinutes() }} menit</td>
+            </tr>
+            @endforeach
+        </tbody>
+    </table>
+</div>
+@endif
 
 <div class="surface-card p-5 md:p-6">
     <div class="flex items-center justify-between border-b border-[#C9C9CE] pb-3 mb-4">

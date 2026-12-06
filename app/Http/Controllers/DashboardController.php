@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Configuration;
+use App\Models\Device;
 use App\Models\Incident;
 use App\Models\Node;
 use App\Models\SecurityLog;
 use App\Models\TargetNetwork;
+use App\Models\Voucher;
 use App\Models\WifiWave;
 
 class DashboardController extends Controller
@@ -57,6 +59,31 @@ class DashboardController extends Controller
         $corrCount = Incident::where('status', 'OPEN')->count();
         $nodeNames = Node::pluck('name', 'id');
 
+        // --- Ringkasan Captive Portal Voucher untuk dasbor utama ---
+        $voucherStats = [
+            'total'   => Voucher::count(),
+            'unused'  => Voucher::unused()->count(),
+            'active'  => Voucher::active()->count(),
+            'expired' => Voucher::expired()->count(),
+        ];
+        // Klien hotspot yang status perangkatnya 'allowed' (terotorisasi lewat voucher)
+        $authorizedClients = Device::where('status', 'allowed')->count();
+
+        // Daftar ringkas sesi voucher aktif terbaru
+        $activeSessions = Voucher::where('status', 'active')
+            ->where('expires_at', '>', now())
+            ->with('node')
+            ->orderBy('expires_at', 'asc')
+            ->take(8)
+            ->get();
+
+        // Peringatan cepat: voucher aktif tetapi node yang dipilih masih mode 'open'
+        $currentNode = Node::current();
+        $accessModeWarning = null;
+        if ($currentNode && $currentNode->access_mode === 'open' && $voucherStats['active'] > 0) {
+            $accessModeWarning = 'Ada ' . $voucherStats['active'] . ' voucher aktif, tetapi node “' . e($currentNode->name) . '” masih dalam mode akses <b>open</b>. Ubah ke mode allowlist di halaman Devices agar hanya pemegang voucher yang dapat terhubung.';
+        }
+
         // Ringkasan SEMUA node untuk kartu di bagian atas Home.
         $nodes = Node::orderBy('id')->get()->map(function (Node $n) use ($since) {
             $last = WifiWave::forNode($n->id)->latest('id')->first();
@@ -81,7 +108,8 @@ class DashboardController extends Controller
         return view('pages.home', compact(
             'config', 'networkCount', 'openIncidents',
             'summary24h', 'maxCount', 'critical24h', 'total24h',
-            'lastWave', 'espOnline', 'nodes', 'currentNode', 'corr', 'corrCount', 'nodeNames'
+            'lastWave', 'espOnline', 'nodes', 'currentNode', 'corr', 'corrCount', 'nodeNames',
+            'voucherStats', 'authorizedClients', 'activeSessions', 'accessModeWarning'
         ));
     }
 }

@@ -1,42 +1,51 @@
 /*
- * ESP32 Router + WIDS
+ * ESP32 Router + WIDS + External Captive Portal (Laravel) + Fallback Portal
  *
- *   HP (hotspot) --Wi-Fi--> [ESP32: STA + SoftAP + NAT] --Wi-Fi--> perangkat klien
+ *   HP (hotspot) --Wi-Fi--> [ESP32: STA + SoftAP + NAT + Walled Garden] --Wi-Fi--> Klien
  *                                      |
- *                                      +--HTTP--> Laravel (kebijakan akses, laporan, deteksi serangan)
- *
- * Syarat:
- *  - Arduino-ESP32 core 3.x (IDF 5.x). Board: ESP32 (bukan S2/C3: CSI dan sniffer berbeda).
- *  - Hotspot HP harus 2.4 GHz (ESP32 tidak mendukung 5 GHz).
- *  - NAPT harus aktif di library prebuilt (CONFIG_LWIP_IPV4_NAPT). Bila saat boot muncul
- *    "NAPT TIDAK AKTIF", lihat catatan di README-ROUTER.md.
+ *                                      +--HTTP--> Laravel (Portal Login, Kebijakan, WIDS)
  */
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
+#include <WebServer.h>
+#include <WiFiUdp.h>
 #include "esp_wifi.h"
 #include "esp_netif.h"
 #include "esp_idf_version.h"
 #include "ping/ping_sock.h"
 #include "lwip/inet.h"
+#include "lwip/netif.h"
+#include "lwip/pbuf.h"
+#include "lwip/prot/ethernet.h"
+#include "lwip/prot/ip.h"
+#include "lwip/prot/ip4.h"
+#include "lwip/prot/udp.h"
+#include "lwip/prot/tcp.h"
+#include "lwip/inet_chksum.h"
+
+extern "C" {
+  #include "lwip/etharp.h"
+}
 
 // ===================== KONFIGURASI =====================
 // Uplink: hotspot HP
-const char* UPLINK_SSID = "NAMA_HOTSPOT_HP";
-const char* UPLINK_PASS = "ISI_PASSWORD_HOTSPOT";
+const char* UPLINK_SSID = "5G";
+const char* UPLINK_PASS = "123456780";
 
-// AP milik ESP32 (yang disambungi perangkat klien). SSID harus UNIK per node.
+// AP milik ESP32 (Open Wi-Fi agar HP otomatis memunculkan pop-up Captive Portal)
 const char* AP_SSID = "ESP-Router";
-const char* AP_PASS = "ganti-sandi-ini";        // minimal 8 karakter (WPA2). Jangan kosong.
-const uint8_t AP_HW_MAX_CLIENTS = 8;            // batas keras radio; batas aktif diatur dari dasbor
+const char* AP_PASS = "";
+const uint8_t AP_HW_MAX_CLIENTS = 8;
 const bool AP_HIDDEN = false;
 
-// Laravel: TANPA slash di akhir. Server harus terjangkau dari ESP32 (lihat README-ROUTER.md).
-const char* API_BASE = "http://192.168.43.10:8000/api";
-const char* NODE_TOKEN = "ISI_TOKEN_NODE";
+// Server Laravel (Walled Garden: diizinkan diakses sebelum login voucher)
+const IPAddress LARAVEL_IP(10, 219, 30, 146);
+const uint16_t  LARAVEL_PORT     = 8000;
+const char*     API_BASE         = "http://10.219.30.146:8000/api";
+const char*     PORTAL_LOGIN_URL = "http://10.219.30.146:8000/hotspot/login";
+const char*     NODE_TOKEN       = "wids_5fec225173ceb5b0014509e64549d4869aae6a70adb3407b";
 
-// Bila belum pernah mendapat kebijakan dari server (dan tak ada salinan di flash):
-// false = semua boleh (agar bisa setup awal), true = semua ditolak.
 const bool DENY_ALL_WITHOUT_POLICY = false;
 // ========================================================
 
@@ -44,9 +53,9 @@ const bool DENY_ALL_WITHOUT_POLICY = false;
 const int MAX_SUBCARRIERS = 192;
 float baseline_amp[MAX_SUBCARRIERS] = {0};
 bool baseline_ready = false;
-uint8_t ap_bssid[6] = {0};        // BSSID hotspot HP (uplink)
+uint8_t ap_bssid[6] = {0};
 bool ap_bssid_locked = false;
-uint8_t ap_mac[6] = {0};          // BSSID AP milik ESP32 sendiri
+uint8_t ap_mac[6] = {0};
 
 volatile float motion_score = 0.0f;
 volatile uint32_t packet_count = 0;
@@ -58,11 +67,11 @@ volatile float last_gw_rtt = 0.0f;
 float last_upload_kbps = 0.0f;
 
 // --- WIDS sniffer ---
-volatile uint32_t deauth_count = 0;   // hanya yang menyasar jaringan kita (uplink atau AP)
+volatile uint32_t deauth_count = 0;
 volatile uint32_t beacon_count = 0;
 volatile uint32_t probe_count  = 0;
 volatile uint32_t rogue_ap_hits = 0;
-volatile uint32_t auth_count   = 0;   // auth/assoc/reassoc request ke AP kita
+volatile uint32_t auth_count   = 0;
 
 volatile uint8_t last_attacker_mac[6] = {0};
 volatile bool has_attacker = false;
@@ -71,12 +80,11 @@ volatile bool has_rogue = false;
 volatile uint8_t auth_mac[6] = {0};
 volatile bool has_auth_mac = false;
 
-// --- Penghitung trafik per klien (dari header frame data To-DS; isi frame terenkripsi tidak dibaca) ---
+// --- Penghitung trafik per klien ---
 struct Talker { uint8_t mac[6]; volatile uint32_t cnt; };
 const int MAX_TALKERS = 12;
 Talker talkers[MAX_TALKERS];
 
-// Dipanggil dari callback sniffer. Race dengan loop() bersifat tidak berbahaya (hanya hitungan statistik).
 void talker_hit(const uint8_t* m) {
   int freeIdx = -1;
   for (int i = 0; i < MAX_TALKERS; i++) {
@@ -122,24 +130,56 @@ String macStrV(volatile uint8_t* m, bool valid) {
   return macStr(t);
 }
 
-bool isDenied(const uint8_t* mac) {
-  bool denied = false;
+// Tambahkan MAC ke allow_list RAM segera setelah verifikasi fallback berhasil
+void grantTemporaryAllow(const uint8_t* mac) {
   portENTER_CRITICAL(&pol_mux);
-  bool blocked = false, allowed = false;
-  for (int i = 0; i < block_n; i++) if (memcmp(block_list[i].b, mac, 6) == 0) { blocked = true; break; }
-  if (!blocked && policy_mode == MODE_ALLOWLIST) {
-    for (int i = 0; i < allow_n; i++) if (memcmp(allow_list[i].b, mac, 6) == 0) { allowed = true; break; }
+  bool exists = false;
+  for (int i = 0; i < allow_n; i++) {
+    if (memcmp(allow_list[i].b, mac, 6) == 0) { exists = true; break; }
   }
-  if (blocked) denied = true;
-  else if (policy_mode == MODE_ALLOWLIST) denied = !allowed;
-  else denied = (!policy_loaded && DENY_ALL_WITHOUT_POLICY);
+  if (!exists && allow_n < MAX_POLICY) {
+    memcpy(allow_list[allow_n].b, mac, 6);
+    allow_n++;
+  }
   portEXIT_CRITICAL(&pol_mux);
-  return denied;
 }
 
-// Format dari Laravel: "M|mode|max", lalu "A|MAC" (izin) dan "B|MAC" (blokir).
+// Cek apakah MAC masuk daftar blokir keras (harus langsung di-kick)
+bool isBlocked(const uint8_t* mac) {
+  bool blocked = false;
+  portENTER_CRITICAL(&pol_mux);
+  for (int i = 0; i < block_n; i++) {
+    if (memcmp(block_list[i].b, mac, 6) == 0) { blocked = true; break; }
+  }
+  if (!blocked && !policy_loaded && DENY_ALL_WITHOUT_POLICY) blocked = true;
+  portEXIT_CRITICAL(&pol_mux);
+  return blocked;
+}
+
+// Cek apakah MAC sudah lolos voucher / allowlist sehingga boleh akses internet penuh
+bool isAuthorized(const uint8_t* mac) {
+  bool ok = false;
+  portENTER_CRITICAL(&pol_mux);
+  bool blocked = false, allowed = false;
+  for (int i = 0; i < block_n; i++) {
+    if (memcmp(block_list[i].b, mac, 6) == 0) { blocked = true; break; }
+  }
+  if (!blocked) {
+    if (policy_mode == MODE_ALLOWLIST) {
+      for (int i = 0; i < allow_n; i++) {
+        if (memcmp(allow_list[i].b, mac, 6) == 0) { allowed = true; break; }
+      }
+      ok = allowed;
+    } else {
+      ok = !(!policy_loaded && DENY_ALL_WITHOUT_POLICY);
+    }
+  }
+  portEXIT_CRITICAL(&pol_mux);
+  return ok;
+}
+
 bool apply_policy(const String& body) {
-  static Mac a[MAX_POLICY], b[MAX_POLICY];   // static: hemat stack task
+  static Mac a[MAX_POLICY], b[MAX_POLICY];
   int an = 0, bn = 0, mode = MODE_OPEN, mx = 4;
   bool gotM = false;
   int pos = 0;
@@ -183,20 +223,23 @@ void fetch_policy() {
   http.setTimeout(3000);
   int code = http.GET();
   if (code != 200) {
-    if (code == 401) Serial.println("Kebijakan: token ditolak (401)");
+    if (code == 401) Serial.println("[POLICY] Token ditolak (401)");
     http.end();
-    return;   // gagal: tetap pakai kebijakan terakhir
+    return;
   }
   String body = http.getString();
   http.end();
   if (body != last_policy_body && apply_policy(body)) {
     last_policy_body = body;
-    prefs.putString("pol", body);   // simpan agar bertahan saat reboot / server tak terjangkau
-    Serial.printf("Kebijakan diperbarui: mode=%d max=%d izin=%d blokir=%d\n", policy_mode, policy_max, allow_n, block_n);
+    prefs.putString("pol", body);
+    Serial.printf("[POLICY] Diperbarui: mode=%d (%s) max=%d izin=%d blokir=%d\n",
+                  policy_mode,
+                  policy_mode == MODE_ALLOWLIST ? "ALLOWLIST" : (policy_mode == MODE_BLOCKLIST ? "BLOCKLIST" : "OPEN"),
+                  policy_max, allow_n, block_n);
   }
 }
 
-// ===================== PENEGAKAN (kick klien) =====================
+// ===================== PENEGAKAN (kick klien diblokir) =====================
 struct AidEntry { uint8_t mac[6]; uint16_t aid; };
 AidEntry aid_tab[10];
 portMUX_TYPE aid_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -268,8 +311,6 @@ bool kick(const uint8_t* mac) {
   return esp_wifi_deauth_sta(aid) == ESP_OK;
 }
 
-// Menyapu daftar stasiun tiap 250 ms (atau segera saat ada yang baru terhubung) dan menendang
-// yang tak diizinkan atau yang melebihi batas klien. Berjalan mandiri: tetap berfungsi bila Laravel mati.
 void enforce_task(void*) {
   for (;;) {
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(250));
@@ -279,7 +320,7 @@ void enforce_task(void*) {
     portENTER_CRITICAL(&pol_mux); maxc = policy_max; portEXIT_CRITICAL(&pol_mux);
     for (int i = 0; i < list.num; i++) {
       const uint8_t* m = list.sta[i].mac;
-      if (isDenied(m)) { kick(m); continue; }
+      if (isBlocked(m)) { kick(m); continue; }
       if (++kept > maxc) kick(m);
     }
   }
@@ -292,15 +333,101 @@ void onWifiEvent(arduino_event_id_t event, arduino_event_info_t info) {
   switch (event) {
     case ARDUINO_EVENT_WIFI_AP_STACONNECTED:
       aid_set(info.wifi_ap_staconnected.mac, info.wifi_ap_staconnected.aid);
-      if (enforce_handle) xTaskNotifyGive(enforce_handle);   // periksa segera, sebelum DHCP selesai
+      Serial.println("[AP] Klien terhubung: " + macStr(info.wifi_ap_staconnected.mac));
+      if (enforce_handle) xTaskNotifyGive(enforce_handle);
       break;
     case ARDUINO_EVENT_WIFI_AP_STADISCONNECTED:
       aid_del(info.wifi_ap_stadisconnected.mac);
+      Serial.println("[AP] Klien terputus: " + macStr(info.wifi_ap_stadisconnected.mac));
       break;
     case ARDUINO_EVENT_WIFI_STA_GOT_IP:
       uplink_got_ip = true;
       break;
     default: break;
+  }
+}
+
+// ===================== LWIP HOOK: WALLED GARDEN & PRIVATE DNS =====================
+netif_input_fn orig_ap_input = nullptr;
+bool ap_filter_installed = false;
+
+err_t captive_ap_input(struct pbuf *p, struct netif *inp) {
+  if (!p || p->len < sizeof(struct eth_hdr)) {
+    return orig_ap_input(p, inp);
+  }
+
+  struct eth_hdr *ethhdr = (struct eth_hdr *)p->payload;
+
+  // 1. Selalu izinkan ARP
+  if (ethhdr->type == lwip_htons(ETHTYPE_ARP)) {
+    return orig_ap_input(p, inp);
+  }
+
+  // 2. Jika MAC client sudah terotorisasi (voucher aktif), izinkan semua trafik penuh
+  if (isAuthorized(ethhdr->src.addr)) {
+    return orig_ap_input(p, inp);
+  }
+
+  // 3. Client BELUM login -> terapkan Walled Garden & tangkap semua jenis DNS
+  if (ethhdr->type != lwip_htons(ETHTYPE_IP) || p->len < sizeof(struct eth_hdr) + sizeof(struct ip_hdr)) {
+    return ERR_ABRT;
+  }
+
+  struct ip_hdr *iphdr = (struct ip_hdr *)((uint8_t *)p->payload + sizeof(struct eth_hdr));
+  uint16_t ip_hlen = IPH_HL_BYTES(iphdr);
+  uint8_t proto = IPH_PROTO(iphdr);
+  uint32_t dst_ip = iphdr->dest.addr;
+  uint32_t ap_ip = (uint32_t)IPAddress(192, 168, 50, 1);
+  uint32_t srv_ip = (uint32_t)LARAVEL_IP;
+
+  // Izinkan trafik lokal ke ESP32 (DNS port 53, HTTP portal port 80, ICMP)
+  if (dst_ip == ap_ip) {
+    return orig_ap_input(p, inp);
+  }
+
+  // Izinkan DHCP broadcast (UDP port 67)
+  if (dst_ip == 0xFFFFFFFF && proto == IP_PROTO_UDP && p->len >= sizeof(struct eth_hdr) + ip_hlen + sizeof(struct udp_hdr)) {
+    struct udp_hdr *udphdr = (struct udp_hdr *)((uint8_t *)iphdr + ip_hlen);
+    if (lwip_ntohs(udphdr->dest) == 67) {
+      return orig_ap_input(p, inp);
+    }
+  }
+
+  // Walled Garden: izinkan akses TCP ke server Laravel (halaman login voucher)
+  if (dst_ip == srv_ip && proto == IP_PROTO_TCP && p->len >= sizeof(struct eth_hdr) + ip_hlen + sizeof(struct tcp_hdr)) {
+    struct tcp_hdr *tcphdr = (struct tcp_hdr *)((uint8_t *)iphdr + ip_hlen);
+    if (lwip_ntohs(tcphdr->dest) == LARAVEL_PORT) {
+      return orig_ap_input(p, inp);
+    }
+  }
+
+  // Tangkap DNS eksternal (misal 8.8.8.8 / 1.1.1.1 port 53) -> belokkan transparan ke ESP32
+  if (proto == IP_PROTO_UDP && p->len >= sizeof(struct eth_hdr) + ip_hlen + sizeof(struct udp_hdr)) {
+    struct udp_hdr *udphdr = (struct udp_hdr *)((uint8_t *)iphdr + ip_hlen);
+    if (lwip_ntohs(udphdr->dest) == 53) {
+      iphdr->dest.addr = ap_ip;
+      IPH_CHKSUM_SET(iphdr, 0);
+      IPH_CHKSUM_SET(iphdr, inet_chksum(iphdr, ip_hlen));
+      udphdr->chksum = 0; // Valid menurut RFC 768 untuk IPv4
+      return orig_ap_input(p, inp);
+    }
+  }
+
+  // Blokir internet lainnya (termasuk DNS Pribadi / DoT port 853 & HTTPS port 443)
+  return ERR_ABRT;
+}
+
+void install_ap_filter() {
+  if (ap_filter_installed) return;
+  uint32_t ap_ip = (uint32_t)IPAddress(192, 168, 50, 1);
+  for (struct netif *netif = netif_list; netif != nullptr; netif = netif->next) {
+    if (ip4_addr_get_u32(netif_ip4_addr(netif)) == ap_ip && netif->input != nullptr) {
+      orig_ap_input = netif->input;
+      netif->input = captive_ap_input;
+      ap_filter_installed = true;
+      Serial.println("[LWIP] Walled Garden & Private DNS Filter aktif pada SoftAP");
+      break;
+    }
   }
 }
 
@@ -310,33 +437,281 @@ uint32_t last_dns_applied = 0;
 
 void apply_dns_and_nat() {
   esp_netif_t* ap = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
-  if (!ap) { Serial.println("Netif AP tidak ditemukan"); return; }
+  if (!ap) { Serial.println("[NAT] Netif AP tidak ditemukan"); return; }
 
-  // Klien harus diberi DNS asli (DNS hotspot), bukan IP ESP32, karena ESP32 tidak meneruskan DNS.
-  IPAddress d = WiFi.dnsIP(0);
-  if (d == IPAddress(0, 0, 0, 0)) d = IPAddress(8, 8, 8, 8);
+  IPAddress d(192, 168, 50, 1);
   uint32_t dns_raw = (uint32_t)d;
   if (dns_raw != last_dns_applied) {
     esp_netif_dns_info_t dns = {};
     dns.ip.type = ESP_IPADDR_TYPE_V4;
     dns.ip.u_addr.ip4.addr = dns_raw;
-    uint8_t offer = 0x02;   // OFFER_DNS
+    uint8_t offer = 0x02;
     esp_netif_dhcps_stop(ap);
     esp_netif_set_dns_info(ap, ESP_NETIF_DNS_MAIN, &dns);
     esp_netif_dhcps_option(ap, ESP_NETIF_OP_SET, ESP_NETIF_DOMAIN_NAME_SERVER, &offer, sizeof(offer));
     esp_netif_dhcps_start(ap);
     last_dns_applied = dns_raw;
-    Serial.println("DNS untuk klien: " + d.toString());
+    Serial.println("[DHCP] DNS Captive Portal untuk klien: " + d.toString());
   }
 
+  install_ap_filter();
+
 #if defined(CONFIG_LWIP_IPV4_NAPT)
-  if (!napt_enabled) {
+  if (!napt_enabled && WiFi.status() == WL_CONNECTED) {
     napt_enabled = (esp_netif_napt_enable(ap) == ESP_OK);
-    Serial.println(napt_enabled ? "NAPT aktif" : "NAPT GAGAL diaktifkan");
+    Serial.println(napt_enabled ? "[NAT] NAPT aktif" : "[NAT] NAPT GAGAL diaktifkan");
   }
 #else
-  Serial.println("NAPT TIDAK AKTIF di build ini: klien dapat IP tapi tak punya internet (lihat README-ROUTER.md).");
+  Serial.println("[NAT] NAPT TIDAK AKTIF di build ini.");
 #endif
+}
+
+// ===================== CAPTIVE PORTAL (DNS PROXY + REDIRECT LARAVEL + FALLBACK) =====================
+WiFiUDP dnsUdp;
+WiFiUDP upstreamDnsUdp;
+WebServer portalServer(80);
+
+struct DnsSlot {
+  bool used;
+  uint16_t txId;
+  IPAddress clientIp;
+  uint16_t clientPort;
+  unsigned long ts;
+};
+DnsSlot dnsSlots[8];
+
+bool getMacByIp(IPAddress clientIp, uint8_t outMac[6]) {
+  ip4_addr_t target_ip;
+  target_ip.addr = (uint32_t)clientIp;
+  struct eth_addr* eth_ret = nullptr;
+  const ip4_addr_t* ip_ret = nullptr;
+  if (etharp_find_addr(nullptr, &target_ip, &eth_ret, &ip_ret) >= 0 && eth_ret != nullptr) {
+    memcpy(outMac, eth_ret->addr, 6);
+    return true;
+  }
+  wifi_sta_list_t list;
+  if (esp_wifi_ap_get_sta_list(&list) == ESP_OK && list.num == 1) {
+    memcpy(outMac, list.sta[0].mac, 6);
+    return true;
+  }
+  return false;
+}
+
+void sendCaptiveDnsReply(uint8_t* req, int reqLen, IPAddress ip, uint16_t port) {
+  if (reqLen < 12) return;
+  int idx = 12;
+  while (idx < reqLen && req[idx] != 0) {
+    idx += req[idx] + 1;
+  }
+  if (idx + 5 > reqLen) return;
+  uint16_t qtype = (req[idx + 1] << 8) | req[idx + 2];
+  idx += 5;
+  if (idx + 16 > 512) return;
+
+  uint8_t resp[512];
+  memcpy(resp, req, idx);
+  resp[2] = 0x81; resp[3] = 0x80;
+  resp[8] = 0x00; resp[9] = 0x00;
+  resp[10] = 0x00; resp[11] = 0x00;
+
+  int outLen = idx;
+  if (qtype == 1) { // Balas query IPv4 (Type A) dengan IP portal ESP32 (192.168.50.1)
+    resp[6] = 0x00; resp[7] = 0x01;
+    uint8_t ans[16] = {
+      0xC0, 0x0C, 0x00, 0x01, 0x00, 0x01,
+      0x00, 0x00, 0x00, 0x05, 0x00, 0x04,
+      192, 168, 50, 1
+    };
+    memcpy(resp + idx, ans, 16);
+    outLen += 16;
+  } else {          // Kosongkan query AAAA/HTTPS agar HP langsung memakai IPv4
+    resp[6] = 0x00; resp[7] = 0x00;
+  }
+
+  dnsUdp.beginPacket(ip, port);
+  dnsUdp.write(resp, outLen);
+  dnsUdp.endPacket();
+}
+
+void handle_dns() {
+  int rlen = upstreamDnsUdp.parsePacket();
+  if (rlen >= 12 && rlen <= 512) {
+    uint8_t rbuf[512];
+    upstreamDnsUdp.read(rbuf, rlen);
+    uint16_t txId = (rbuf[0] << 8) | rbuf[1];
+    for (int i = 0; i < 8; i++) {
+      if (dnsSlots[i].used && dnsSlots[i].txId == txId) {
+        dnsUdp.beginPacket(dnsSlots[i].clientIp, dnsSlots[i].clientPort);
+        dnsUdp.write(rbuf, rlen);
+        dnsUdp.endPacket();
+        dnsSlots[i].used = false;
+        break;
+      }
+    }
+  }
+
+  int len = dnsUdp.parsePacket();
+  if (len < 12 || len > 512) return;
+  uint8_t buf[512];
+  dnsUdp.read(buf, len);
+  IPAddress cIp = dnsUdp.remoteIP();
+  uint16_t cPort = dnsUdp.remotePort();
+
+  uint8_t cMac[6];
+  bool foundMac = getMacByIp(cIp, cMac);
+  bool allowed = foundMac && isAuthorized(cMac);
+
+  if (allowed && WiFi.status() == WL_CONNECTED) {
+    unsigned long now = millis();
+    int slot = -1;
+    for (int i = 0; i < 8; i++) {
+      if (!dnsSlots[i].used || now - dnsSlots[i].ts > 2000) { slot = i; break; }
+    }
+    if (slot >= 0) {
+      dnsSlots[slot].used = true;
+      dnsSlots[slot].txId = (buf[0] << 8) | buf[1];
+      dnsSlots[slot].clientIp = cIp;
+      dnsSlots[slot].clientPort = cPort;
+      dnsSlots[slot].ts = now;
+
+      IPAddress upDns = WiFi.dnsIP(0);
+      if (upDns == IPAddress(0, 0, 0, 0) || upDns == IPAddress(192, 168, 50, 1)) {
+        upDns = IPAddress(8, 8, 8, 8);
+      }
+      upstreamDnsUdp.beginPacket(upDns, 53);
+      upstreamDnsUdp.write(buf, len);
+      upstreamDnsUdp.endPacket();
+    }
+  } else {
+    sendCaptiveDnsReply(buf, len, cIp, cPort);
+  }
+}
+
+void handleCaptiveRedirect() {
+  uint8_t cMac[6];
+  bool found = getMacByIp(portalServer.client().remoteIP(), cMac);
+  String macText = found ? macStr(cMac) : "";
+
+  if (found && isAuthorized(cMac)) {
+    String uri = portalServer.uri();
+    if (uri == "/generate_204" || uri == "/gen_204") {
+      portalServer.send(204, "text/plain", "");
+      return;
+    }
+    if (uri == "/hotspot-detect.html") {
+      portalServer.send(200, "text/html", "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>");
+      return;
+    }
+  }
+
+  String targetUrl = String(PORTAL_LOGIN_URL) + "?mac=" + macText;
+  Serial.println("[PORTAL] Redirect " + macText + " (" + portalServer.uri() + ") -> " + targetUrl);
+
+  // Gabungan HTTP 302 + HTML Meta/JS Redirect + link fallback lokal bila AP Isolation aktif
+  String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'>"
+                "<meta http-equiv='refresh' content='0;url=" + targetUrl + "'>"
+                "<title>Login Hotspot</title></head>"
+                "<body style='font-family:sans-serif;background:#0f172a;color:#f8fafc;text-align:center;padding:40px;'>"
+                "<p>Mengarahkan ke halaman login voucher...</p>"
+                "<p><a href='" + targetUrl + "' style='color:#38bdf8;'>Klik di sini jika tidak otomatis berpindah</a></p>"
+                "<p style='margin-top:24px;font-size:12px;color:#94a3b8;'>Server Laravel tidak terjangkau? "
+                "<a href='/portal-fallback' style='color:#34d399;'>Gunakan Portal Cadangan ESP32</a></p>"
+                "<script>window.location.replace('" + targetUrl + "');</script>"
+                "</body></html>";
+
+  portalServer.sendHeader("Location", targetUrl, true);
+  portalServer.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+  portalServer.send(302, "text/html", html);
+}
+
+// Halaman login cadangan di ESP32 (jika klien terisolasi dari laptop Laravel oleh hotspot HP)
+void handleFallbackPage(const String& errMsg = "") {
+  uint8_t cMac[6];
+  bool found = getMacByIp(portalServer.client().remoteIP(), cMac);
+  String macText = found ? macStr(cMac) : "-";
+
+  String html = "<!DOCTYPE html><html lang='id'><head><meta charset='UTF-8'>"
+                "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                "<title>Login Hotspot — " + String(AP_SSID) + "</title>"
+                "<style>body{font-family:system-ui,sans-serif;background:#0f172a;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}"
+                ".card{width:min(92%,360px);padding:24px;border-radius:14px;background:#1e293b;border:1px solid #334155;text-align:center}"
+                "input{width:100%;box-sizing:border-box;padding:12px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:17px;font-weight:700;text-transform:uppercase;letter-spacing:2px;text-align:center;margin:12px 0}"
+                "button{width:100%;padding:12px;border:none;border-radius:8px;background:#38bdf8;color:#0f172a;font-size:15px;font-weight:700;cursor:pointer}"
+                ".err{padding:10px;border-radius:8px;background:rgba(244,63,94,.15);border:1px solid #f43f5e;color:#fda4af;font-size:13px;margin-bottom:12px}</style></head><body>"
+                "<div class='card'><h2>Login Hotspot</h2>"
+                "<p style='color:#94a3b8;font-size:13px'>Masukkan kode voucher untuk mengakses internet di <b>" + String(AP_SSID) + "</b>.</p>";
+  if (errMsg.length()) html += "<div class='err'>" + errMsg + "</div>";
+  html += "<form method='POST' action='/portal-fallback'>"
+          "<input type='text' name='code' placeholder='ABC123' maxlength='16' required autocomplete='off'>"
+          "<button type='submit'>Hubungkan Internet</button></form>"
+          "<p style='margin-top:16px;font-size:12px;color:#94a3b8'>MAC Perangkat: <b>" + macText + "</b></p></div></body></html>";
+  portalServer.send(200, "text/html", html);
+}
+
+void handleFallbackSubmit() {
+  uint8_t cMac[6];
+  if (!getMacByIp(portalServer.client().remoteIP(), cMac)) {
+    handleFallbackPage("MAC perangkat tidak terdeteksi.");
+    return;
+  }
+  String macText = macStr(cMac);
+  String code = portalServer.arg("code");
+  code.trim();
+  code.toUpperCase();
+  if (code.length() == 0) {
+    handleFallbackPage("Masukkan kode voucher terlebih dahulu.");
+    return;
+  }
+
+  HTTPClient http;
+  http.begin(apiUrl("/portal/verify"));
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("Authorization", String("Bearer ") + NODE_TOKEN);
+  http.setTimeout(3000);
+  String payload = "{\"code\":\"" + code + "\",\"mac_address\":\"" + macText + "\"}";
+  int httpCode = http.POST(payload);
+  String resp = http.getString();
+  http.end();
+
+  if (httpCode == 200 && resp.indexOf("\"authorized\":true") >= 0) {
+    grantTemporaryAllow(cMac);
+    Serial.println("[PORTAL] Voucher " + code + " aktif untuk " + macText);
+    String okHtml = "<!DOCTYPE html><html lang='id'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                    "<title>Akses Dibuka</title><style>body{font-family:system-ui,sans-serif;background:#0f172a;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}"
+                    ".card{width:min(92%,360px);padding:24px;border-radius:14px;background:#1e293b;border:1px solid #334155;text-align:center}</style></head><body>"
+                    "<div class='card'><h2 style='color:#34d399'>Akses Dibuka</h2>"
+                    "<p style='color:#94a3b8;font-size:14px'>Voucher <b>" + code + "</b> aktif untuk perangkat <b>" + macText + "</b>. Silakan tutup halaman ini dan mulai berselancar.</p></div></body></html>";
+    portalServer.send(200, "text/html", okHtml);
+  } else {
+    handleFallbackPage("Kode voucher tidak valid atau sudah kedaluwarsa.");
+  }
+}
+
+void portal_task(void*) {
+  for (;;) {
+    handle_dns();
+    portalServer.handleClient();
+    vTaskDelay(pdMS_TO_TICKS(5));
+  }
+}
+
+void setup_captive_portal() {
+  dnsUdp.begin(53);
+  upstreamDnsUdp.begin(0);
+
+  portalServer.on("/", HTTP_GET, handleCaptiveRedirect);
+  portalServer.on("/generate_204", HTTP_GET, handleCaptiveRedirect);
+  portalServer.on("/gen_204", HTTP_GET, handleCaptiveRedirect);
+  portalServer.on("/hotspot-detect.html", HTTP_GET, handleCaptiveRedirect);
+  portalServer.on("/connecttest.txt", HTTP_GET, handleCaptiveRedirect);
+  portalServer.on("/ncsi.txt", HTTP_GET, handleCaptiveRedirect);
+  portalServer.on("/portal-fallback", HTTP_GET, []() { handleFallbackPage(); });
+  portalServer.on("/portal-fallback", HTTP_POST, handleFallbackSubmit);
+  portalServer.onNotFound(handleCaptiveRedirect);
+  portalServer.begin();
+
+  xTaskCreate(portal_task, "portal", 8192, NULL, 1, NULL);
+  Serial.println("[PORTAL] Captive Portal HTTP (80) -> Laravel Redirect & DNS (53) aktif");
 }
 
 // ===================== SNIFFER 802.11 =====================
@@ -347,25 +722,23 @@ void wifi_sniffer_cb(void* buf, wifi_promiscuous_pkt_type_t type) {
   int len = ppkt->rx_ctrl.sig_len;
   if (len < 24) return;
 
-  // Frame data: hanya hitung kecepatan per klien (To-DS, ditujukan ke AP kita).
   if (type == WIFI_PKT_DATA) {
-    if ((f[0] & 0x0C) != 0x08) return;           // bukan tipe data
-    if ((f[1] & 0x03) != 0x01) return;           // hanya To-DS
-    if (memcmp(&f[4], ap_mac, 6) != 0) return;   // addr1 = BSSID kita
-    talker_hit(&f[10]);                          // addr2 = pengirim
+    if ((f[0] & 0x0C) != 0x08) return;
+    if ((f[1] & 0x03) != 0x01) return;
+    if (memcmp(&f[4], ap_mac, 6) != 0) return;
+    talker_hit(&f[10]);
     return;
   }
   if (type != WIFI_PKT_MGMT) return;
 
   uint8_t subtype = f[0] & 0xFC;
-  const uint8_t* a1 = &f[4];    // penerima
-  const uint8_t* a2 = &f[10];   // pengirim
-  const uint8_t* a3 = &f[16];   // BSSID
+  const uint8_t* a1 = &f[4];
+  const uint8_t* a2 = &f[10];
+  const uint8_t* a3 = &f[16];
   bool toOurAp = memcmp(a1, ap_mac, 6) == 0;
   bool ourNet = toOurAp || memcmp(a3, ap_mac, 6) == 0 || (ap_bssid_locked && memcmp(a3, ap_bssid, 6) == 0);
 
   if (subtype == 0xC0 || subtype == 0xA0) {
-    // Deauth / disassoc: hanya yang menyasar jaringan kita, supaya tetangga tidak memicu alarm.
     if (ourNet) {
       deauth_count++;
       for (int i = 0; i < 6; i++) last_attacker_mac[i] = a2[i];
@@ -376,7 +749,6 @@ void wifi_sniffer_cb(void* buf, wifi_promiscuous_pkt_type_t type) {
     for (int i = 0; i < 6; i++) last_attacker_mac[i] = a2[i];
     has_attacker = true;
   } else if (subtype == 0xB0 || subtype == 0x00 || subtype == 0x20) {
-    // Authentication / Association Req / Reassociation Req ke AP kita
     if (toOurAp) {
       auth_count++;
       for (int i = 0; i < 6; i++) auth_mac[i] = a2[i];
@@ -391,7 +763,6 @@ void wifi_sniffer_cb(void* buf, wifi_promiscuous_pkt_type_t type) {
         memcpy(rx_ssid, &f[38], ssid_len);
         rx_ssid[ssid_len] = '\0';
         bool twin = false;
-        // SSID AP kita dipakai pemancar lain, atau SSID hotspot dipakai BSSID lain -> evil twin
         if (strcmp(rx_ssid, AP_SSID) == 0 && memcmp(a2, ap_mac, 6) != 0) twin = true;
         else if (ap_bssid_locked && strcmp(rx_ssid, UPLINK_SSID) == 0 && memcmp(a2, ap_bssid, 6) != 0) twin = true;
         if (twin) {
@@ -481,9 +852,9 @@ void setup_ping_gateway() {
   esp_ping_start(ping);
 }
 
-// ===================== CEK SERVER TARGET (menu Servers) =====================
+// ===================== CEK SERVER TARGET & KEBIJAKAN =====================
 const unsigned long TARGET_REFRESH_MS = 30000;
-const unsigned long POLICY_REFRESH_MS = 8000;
+const unsigned long POLICY_REFRESH_MS = 2000; // Refresh tiap 2 dtk agar login voucher cepat aktif
 const unsigned long CHECK_INTERVAL_MS = 5000;
 const int MAX_TARGETS = 8;
 const int MAX_RESULTS = 16;
@@ -568,7 +939,6 @@ void fetch_targets() {
   portEXIT_CRITICAL(&check_mux);
 }
 
-// Task latar belakang: ambil kebijakan akses (tiap 8 dtk), daftar target (tiap 30 dtk), dan cek server.
 void check_task(void*) {
   unsigned long last_targets = 0, last_policy = 0, last_check = 0;
   bool fetched_targets = false, fetched_policy = false;
@@ -632,7 +1002,7 @@ void report_clients() {
   if (esp_wifi_ap_get_sta_list(&list) == ESP_OK) {
     bool first = true;
     for (int i = 0; i < list.num; i++) {
-      if (isDenied(list.sta[i].mac)) continue;   // yang ditolak dilaporkan lewat "denied"
+      if (isBlocked(list.sta[i].mac)) continue;
       if (!first) clients += ",";
       first = false;
       clients += "{\"m\":\"" + macStr(list.sta[i].mac) + "\",\"r\":" + String((int)list.sta[i].rssi) + "}";
@@ -647,7 +1017,7 @@ void report_clients() {
     if (c == 0) continue;
     talkers[i].cnt = 0;
     int pps = (int)(c / sec);
-    if (pps < 100) continue;                     // hanya laporkan yang cukup ramai
+    if (pps < 100) continue;
     if (!ff) flood += ",";
     ff = false;
     flood += "{\"m\":\"" + macStr(talkers[i].mac) + "\",\"p\":" + String(pps) + "}";
@@ -666,8 +1036,8 @@ void report_clients() {
   http.addHeader("Connection", "close");
   http.setTimeout(1500);
   int code = http.POST(payload);
-  if (code == 401) Serial.println("Laporan klien: token ditolak (401)");
-  else if (code == 422) Serial.println("Laporan klien: validasi ditolak (422)");
+  if (code == 401) Serial.println("[CLIENTS] Token ditolak (401)");
+  else if (code == 422) Serial.println("[CLIENTS] Validasi ditolak (422)");
   http.end();
 }
 
@@ -676,11 +1046,10 @@ void setup() {
   Serial.begin(115200);
   prefs.begin("router", false);
 
-  // Muat kebijakan terakhir dari flash agar penegakan langsung jalan walau server belum terjangkau.
   String saved = prefs.getString("pol", "");
   if (saved.length() && apply_policy(saved)) {
     last_policy_body = saved;
-    Serial.printf("Kebijakan dimuat dari flash: mode=%d max=%d\n", policy_mode, policy_max);
+    Serial.printf("[POLICY] Dimuat dari flash: mode=%d max=%d\n", policy_mode, policy_max);
   }
 
   WiFi.onEvent(onWifiEvent);
@@ -699,14 +1068,14 @@ void setup() {
     Serial.println("\nHotspot belum tersambung; AP tetap dinyalakan, uplink akan dicoba ulang.");
   }
 
-  // AP memakai kanal yang sama dengan uplink (batasan radio tunggal ESP32).
   WiFi.softAPConfig(IPAddress(192, 168, 50, 1), IPAddress(192, 168, 50, 1), IPAddress(255, 255, 255, 0));
   int ch = WiFi.status() == WL_CONNECTED ? WiFi.channel() : 1;
-  if (!WiFi.softAP(AP_SSID, AP_PASS, ch, AP_HIDDEN, AP_HW_MAX_CLIENTS)) Serial.println("softAP GAGAL (sandi AP minimal 8 karakter)");
+  if (!WiFi.softAP(AP_SSID, AP_PASS, ch, AP_HIDDEN, AP_HW_MAX_CLIENTS)) Serial.println("softAP GAGAL");
   WiFi.softAPmacAddress(ap_mac);
   Serial.println("AP: " + String(AP_SSID) + "  BSSID " + macStr(ap_mac) + "  IP 192.168.50.1");
 
   apply_dns_and_nat();
+  setup_captive_portal();
   setup_radio_monitors();
   if (WiFi.status() == WL_CONNECTED) setup_ping_gateway();
 
@@ -817,8 +1186,10 @@ void loop() {
           float remote_thr = resp.substring(idx + 16).toFloat();
           if (remote_thr > 0.1f) threshold = remote_thr;
         }
-        Serial.printf("OK | GW:%.1fms Loss:%.0f%% | Deauth:%d Probe:%d Rogue:%d | Klien:%d\n",
-                      last_gw_rtt, loss_pct, deauth_pps, probe_pps, rogue_diff, WiFi.softAPgetStationNum());
+        Serial.printf("OK | GW:%.1fms Loss:%.0f%% | Mode:%s | Izin:%d | Klien:%d\n",
+                      last_gw_rtt, loss_pct,
+                      policy_mode == MODE_ALLOWLIST ? "ALLOWLIST" : (policy_mode == MODE_BLOCKLIST ? "BLOCKLIST" : "OPEN"),
+                      allow_n, WiFi.softAPgetStationNum());
       } else {
         Serial.println("Gagal kirim: " + http.errorToString(httpCode));
       }

@@ -1,15 +1,17 @@
 <?php
 
+use App\Http\Controllers\VoucherController;
 use App\Models\Device;
 use App\Models\Node;
 use App\Models\SecurityLog;
+use App\Models\Voucher;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
-| Mode router: kebijakan akses + laporan klien dari ESP32
+| Mode router: kebijakan akses + laporan klien + captive portal dari ESP32
 | (di-require dari routes/api.php, jadi otomatis berawalan /api)
 |--------------------------------------------------------------------------
 */
@@ -22,6 +24,24 @@ Route::middleware(['throttle:node-ingest', 'node'])->get('/node/policy', functio
     /** @var Node $node */
     $node  = $request->attributes->get('node');
     $lines = ["M|{$node->access_mode}|{$node->max_clients}"];
+
+    // Otomatis cabut status 'allowed' jika masa aktif voucher perangkat sudah habis
+    $expiredMacs = Voucher::where('node_id', $node->id)
+        ->where('status', 'active')
+        ->where('expires_at', '<=', now())
+        ->pluck('mac_address');
+
+    if ($expiredMacs->isNotEmpty()) {
+        Voucher::where('node_id', $node->id)
+            ->whereIn('mac_address', $expiredMacs)
+            ->where('status', 'active')
+            ->update(['status' => 'expired']);
+
+        Device::forNode($node->id)
+            ->whereIn('mac', $expiredMacs)
+            ->where('status', 'allowed')
+            ->update(['status' => 'pending']);
+    }
 
     foreach (Device::forNode($node->id)->whereIn('status', ['allowed', 'blocked'])->orderBy('id')->take(120)->get(['mac', 'status']) as $d) {
         $lines[] = ($d->status === 'allowed' ? 'A|' : 'B|') . $d->mac;
@@ -128,6 +148,12 @@ Route::middleware(['throttle:node-ingest', 'node'])->post('/node/clients', funct
     }
 
     return response()->json(['status' => 'ok']);
+});
+
+// Captive Portal: verifikasi kode voucher dari client yang terhubung ke ESP32
+Route::middleware(['throttle:node-ingest', 'node'])->prefix('portal')->group(function () {
+    Route::post('/verify', [VoucherController::class, 'verify']);
+    Route::get('/active-clients', [VoucherController::class, 'activeClients']);
 });
 
 // Polling dasbor: status terhubung/RSSI tiap perangkat.
