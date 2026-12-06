@@ -14,14 +14,15 @@ use App\Models\SecurityLog;
  */
 class IncidentCorrelator
 {
-    private const SKIP = ['SPEED_TEST', 'SERVER_DOWN', 'SERVER_RECOVERED', 'NODE_ONLINE'];
+    /** Hanya kategori serangan yang dikorelasikan. Gerakan CSI di dua ruangan bukan satu insiden. */
+    private const CORRELATE = ['DEAUTH_FLOOD', 'EVIL_TWIN_AP', 'PROBE_FLOOD', 'BEACON_FLOOD'];
     private const NO_SOURCE = [null, '', 'UNKNOWN', 'SCANNER', 'NONE'];
 
     public function handle(SecurityLog $log): void
     {
         if (!$log->node_id
             || !in_array($log->severity, ['WARNING', 'CRITICAL'], true)
-            || in_array($log->category, self::SKIP, true)) {
+            || !in_array($log->category, self::CORRELATE, true)) {
             return;
         }
 

@@ -47,7 +47,7 @@ class Watch extends Command
                 ]);
                 $n->forceFill(['offline_notified' => true])->save();
                 $this->warn("[{$n->name}] OFFLINE");
-            } elseif ($silent <= 5 && $n->offline_notified) {
+            } elseif ($silent <= Node::ONLINE_WINDOW && $n->offline_notified) {
                 SecurityLog::create([
                     'node_id'      => $n->id,
                     'category'     => 'NODE_ONLINE',

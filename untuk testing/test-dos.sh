@@ -14,9 +14,10 @@
 
 set -euo pipefail
 
-API_URL="http://10.45.8.146:8000/api/wifi-sensing"
-# Token node (menu Nodes di dasbor). Contoh: NODE_TOKEN=wids_xxx ./test-dos.sh baseline
-NODE_TOKEN="wids_dd58429f611cfa168d657dc1563612cfbc82d64657466f89"
+# Isi lewat environment, jangan ditulis di file ini:
+#   API_URL=http://IP:8000/api/wifi-sensing NODE_TOKEN=wids_xxx ./test-dos.sh baseline
+API_URL="${API_URL:-http://127.0.0.1:8000/api/wifi-sensing}"
+: "${NODE_TOKEN:?Set NODE_TOKEN (token node dari menu Nodes)}"
 MODE="${1:-}"
 
 send() {

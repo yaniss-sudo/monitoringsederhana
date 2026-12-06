@@ -96,6 +96,13 @@ class AnomalyDetector
                 continue;
             }
 
+            // Serangan yang sudah dicatat aturan tetap (30 dtk terakhir) tidak dicatat ulang oleh AI.
+            $covered = ['deauth_pps' => 'DEAUTH_FLOOD', 'rogue_ap_count' => 'EVIL_TWIN_AP', 'probe_pps' => 'PROBE_FLOOD'][$f] ?? null;
+            if ($covered && SecurityLog::forNode($current->node_id)->where('category', $covered)
+                    ->where('created_at', '>=', now()->subSeconds(30))->exists()) {
+                continue;
+            }
+
             $source = null;
             if (in_array($f, ['deauth_pps', 'probe_pps'], true)) {
                 $source = $attackerMac;

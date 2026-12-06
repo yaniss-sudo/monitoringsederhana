@@ -11,7 +11,7 @@
 # Server tujuan (default sama dengan test-dos.sh): ubah API_URL bila perlu.
 
 set -euo pipefail
-API_URL="${API_URL:-http://10.20.136.146:8000/api/wifi-sensing}"
+API_URL="${API_URL:-http://127.0.0.1:8000/api/wifi-sensing}"
 
 post() { # token json
   curl -s -o /dev/null -w "%{http_code} " -X POST "$API_URL" \

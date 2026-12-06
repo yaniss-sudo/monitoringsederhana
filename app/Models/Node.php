@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class Node extends Model
 {
     /** Node dianggap online bila mengirim data dalam rentang detik ini. */
-    public const ONLINE_WINDOW = 3;
+    public const ONLINE_WINDOW = 8;
 
     protected $fillable = ['name', 'location', 'is_active'];
 

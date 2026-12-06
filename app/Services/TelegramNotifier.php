@@ -11,7 +11,7 @@ class TelegramNotifier
 {
     private const RANK = ['INFO' => 0, 'WARNING' => 1, 'CRITICAL' => 2];
     private const ALWAYS = ['SERVER_RECOVERED', 'NODE_ONLINE'];   // kabar pemulihan selalu dikirim
-    private const SKIP = ['SPEED_TEST'];
+    private const SKIP = ['SPEED_TEST', 'CSI_MOTION']; // gerakan terlalu sering; cukup di dasbor
 
     public function enabled(): bool
     {

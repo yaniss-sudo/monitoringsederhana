@@ -110,7 +110,7 @@ Route::middleware(['throttle:node-ingest', 'node'])->post('/wifi-sensing', funct
             'details'      => 'Gangguan amplitudo gelombang CSI melewati ambang batas',
             'status'       => 'OPEN',
         ]);
-        Cache::put($cool('csi_alert_cooldown'), true, 5);
+        Cache::put($cool('csi_alert_cooldown'), true, (int) config('wids.csi_cooldown', 30));
     }
 
     // 2. Deauthentication / Disassociation Flood
