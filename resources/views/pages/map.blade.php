@@ -6,7 +6,7 @@
 @php $admin = auth()->user()?->isAdmin(); @endphp
 <div class="surface-card p-4">
     <h1 class="page-title">Denah lokasi node</h1>
-    <p class="text-xs text-zinc-600 mt-1">Posisi tiap ESP32 di denah gedung. Warna penanda: hijau = normal, merah = offline / server DOWN / insiden terbuka, oranye berkedip = gerakan terdeteksi.
+    <p class="text-xs text-zinc-600 mt-1">Posisi tiap ESP32 di denah gedung. Warna penanda: hijau = normal, merah = offline / server DOWN / insiden terbuka, merah berkedip = node ikut insiden terkorelasi yang masih terbuka, abu = nonaktif.
         @if($admin) Admin dapat menggeser penanda dengan drag; posisi tersimpan otomatis. @endif</p>
 </div>
 
@@ -39,8 +39,7 @@
     </div>
     <div class="flex flex-wrap gap-4 mt-3 text-xs">
         <span><i class="inline-block w-3 h-3 rounded-full align-middle" style="background:#15803D"></i> Normal</span>
-        <span><i class="inline-block w-3 h-3 rounded-full align-middle" style="background:#B91C1C"></i> Masalah</span>
-        <span><i class="inline-block w-3 h-3 rounded-full align-middle" style="background:#C2410C"></i> Gerakan</span>
+        <span><i class="inline-block w-3 h-3 rounded-full align-middle" style="background:#B91C1C"></i> Masalah (offline / server DOWN / insiden)</span>
         <span><i class="inline-block w-3 h-3 rounded-full align-middle" style="background:#71717A"></i> Nonaktif</span>
     </div>
 </div>
@@ -59,7 +58,7 @@
     .pin-label { background:rgba(24,24,27,.88); color:#fff; font-size:11px; font-weight:600; padding:1px 6px; white-space:nowrap; }
     .pin-sub { font-size:10px; color:#fff; background:rgba(24,24,27,.7); padding:0 5px; white-space:nowrap; }
     .pin.admin { cursor:grab; } .pin.drag { cursor:grabbing; z-index:5; }
-    @keyframes pinpulse { 0%,100%{ box-shadow:0 0 0 0 rgba(194,65,12,.7);} 50%{ box-shadow:0 0 0 10px rgba(194,65,12,0);} }
+    @keyframes pinpulse { 0%,100%{ box-shadow:0 0 0 0 rgba(185,28,28,.7);} 50%{ box-shadow:0 0 0 10px rgba(185,28,28,0);} }
     .pin-dot.pulse { animation:pinpulse 1s infinite; }
     @media (prefers-reduced-motion: reduce) { .pin-dot.pulse { animation:none; } }
 </style>
@@ -76,7 +75,6 @@
     function color(n, corr) {
         if (!n.active) return '#71717A';
         if (!n.online || n.servers_down > 0 || n.open > 0 || corr) return '#B91C1C';
-        if (n.motion) return '#C2410C';
         return '#15803D';
     }
 
@@ -129,7 +127,7 @@
                 p.el.style.left = (n.x ?? 4) + '%';
                 p.el.style.top = (n.y ?? 6) + '%';
                 p.dot.style.background = color(n, corr.has(n.id));
-                p.dot.classList.toggle('pulse', n.online && n.motion);
+                p.dot.classList.toggle('pulse', n.active && corr.has(n.id));
                 p.sub.textContent = n.servers_total ? 'Server ' + n.servers_up + '/' + n.servers_total + ' UP' : (n.online ? 'Online' : 'Offline');
             });
             if (d.correlated_open > 0) {

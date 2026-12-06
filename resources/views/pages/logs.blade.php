@@ -6,42 +6,65 @@
 
 @section('content')
 @php
-    $categories = [
-        'AI_ANOMALY'       => 'Anomali adaptif (AI)',
-        'CSI_MOTION'       => 'Gerakan CSI',
-        'DEAUTH_FLOOD'     => 'Deauth flood',
-        'EVIL_TWIN_AP'     => 'Evil twin / rogue AP',
-        'PROBE_FLOOD'      => 'Probe flood',
-        'LINK_DEGRADATION' => 'Degradasi link',
-        'BEACON_FLOOD'     => 'Beacon flood',
-        'SPEED_TEST'       => 'Speed test',
-        'SERVER_DOWN'      => 'Server DOWN',
-        'SERVER_RECOVERED' => 'Server pulih',
-        'NODE_OFFLINE'     => 'Node offline',
-        'NODE_ONLINE'      => 'Node online kembali',
+    $admin = auth()->user()?->isAdmin();
+
+    // Dikelompokkan menurut fitur. Gerakan CSI sudah dihapus dari filter.
+    $categoryGroups = [
+        'Serangan WiFi' => [
+            'DEAUTH_FLOOD'     => 'Deauth / disassoc flood',
+            'BEACON_FLOOD'     => 'Beacon flood',
+            'PROBE_FLOOD'      => 'Probe flood',
+            'EVIL_TWIN_AP'     => 'Evil twin / rogue AP',
+            'AUTH_FLOOD'       => 'Auth/asosiasi flood ke AP',
+            'LINK_DEGRADATION' => 'Degradasi link',
+            'AI_ANOMALY'       => 'Anomali adaptif (AI)',
+        ],
+        'Kontrol akses router' => [
+            'UNKNOWN_DEVICE'   => 'Perangkat tak dikenal',
+            'BLOCKED_ATTEMPT'  => 'Perangkat diblokir mencoba terhubung',
+            'CLIENT_FLOOD'     => 'Klien membanjiri trafik',
+        ],
+        'Monitoring' => [
+            'SERVER_DOWN'      => 'Server DOWN',
+            'SERVER_RECOVERED' => 'Server pulih',
+            'NODE_OFFLINE'     => 'Node offline',
+            'NODE_ONLINE'      => 'Node online kembali',
+            'SPEED_TEST'       => 'Speed test',
+        ],
     ];
     $sevClass = ['INFO' => 'badge-info', 'WARNING' => 'badge-warn', 'CRITICAL' => 'badge-crit'];
+    $sevText  = ['INFO' => 'Info', 'WARNING' => 'Peringatan', 'CRITICAL' => 'Kritis'];
+
+    $labelFor = fn (string $cat) => $cat === 'CSI_MOTION'
+        ? 'Gerakan CSI (lama)'
+        : \App\Models\SecurityLog::categoryLabel($cat);
 @endphp
 <div class="flex flex-wrap items-end justify-between gap-3">
     <div>
         <h1 class="page-title">Logs</h1>
-        <p class="label mt-0.5">{{ $logs->total() }} catatan insiden dan audit</p>
+        <p class="label mt-0.5">{{ $logs->total() }} catatan insiden dan audit. Peringatan dan kritis juga dikirim ke Telegram bila aktif.</p>
     </div>
 
     <div class="flex items-center gap-2">
         <a href="{{ route('logs.export', request()->only(['category', 'severity'])) }}" class="btn btn-quiet">Ekspor CSV</a>
-        <form method="POST" action="{{ route('logs.purge') }}" onsubmit="return confirm('Hapus seluruh log? Tindakan ini tidak bisa dibatalkan.')">
+        @if($admin)
+        <form method="POST" action="{{ route('logs.purge') }}" onsubmit="return confirm('Hapus seluruh log node ini? Tindakan ini tidak bisa dibatalkan.')">
             @csrf @method('DELETE')
-            <button class="btn btn-danger">Hapus semua log</button>
+            <button class="btn btn-danger">Hapus log node ini</button>
         </form>
+        @endif
     </div>
 </div>
 
 <form method="GET" action="{{ route('logs.index') }}" class="surface-card p-3 flex flex-wrap items-center gap-2">
     <select name="category" aria-label="Kategori" class="surface-well px-3 py-1.5 text-xs">
         <option value="">Semua kategori</option>
-        @foreach($categories as $value => $label)
-            <option value="{{ $value }}" @selected(request('category') === $value)>{{ $label }}</option>
+        @foreach($categoryGroups as $group => $items)
+            <optgroup label="{{ $group }}">
+                @foreach($items as $value => $label)
+                    <option value="{{ $value }}" @selected(request('category') === $value)>{{ $label }}</option>
+                @endforeach
+            </optgroup>
         @endforeach
     </select>
 
@@ -68,18 +91,19 @@
                 <th>Metrik</th>
                 <th>Detail</th>
                 <th>Status</th>
-                <th class="text-right">Aksi</th>
+                @if($admin)<th class="text-right">Aksi</th>@endif
             </tr>
         </thead>
         <tbody>
             @forelse($logs as $log)
                 <tr>
                     <td class="mono whitespace-nowrap text-zinc-700">{{ $log->created_at->format('d M H:i:s') }}</td>
-                    <td class="font-semibold whitespace-nowrap">{{ $categories[$log->category] ?? $log->category }}</td>
-                    <td><span class="badge {{ $sevClass[$log->severity] ?? 'badge-mute' }}">{{ ['INFO' => 'Info', 'WARNING' => 'Peringatan', 'CRITICAL' => 'Kritis'][$log->severity] ?? $log->severity }}</span></td>
+                    <td class="font-semibold whitespace-nowrap">{{ $labelFor($log->category) }}</td>
+                    <td><span class="badge {{ $sevClass[$log->severity] ?? 'badge-mute' }}">{{ $sevText[$log->severity] ?? $log->severity }}</span></td>
                     <td class="mono max-w-[260px]">{{ $log->metric_value }}@if($log->source_mac)<div class="text-[11px] text-zinc-500 mt-0.5">Sumber: {{ $log->source_mac }}</div>@endif</td>
                     <td class="max-w-[320px] text-zinc-700 leading-relaxed">{{ $log->details }}</td>
                     <td><span class="badge {{ $log->status === 'OPEN' ? 'badge-warn' : 'badge-ok' }}">{{ $log->status === 'OPEN' ? 'Terbuka' : 'Selesai' }}</span></td>
+                    @if($admin)
                     <td class="text-right whitespace-nowrap">
                         <form action="{{ route('logs.toggle', $log) }}" method="POST" class="inline">
                             @csrf @method('PATCH')
@@ -90,9 +114,10 @@
                             <button class="btn btn-danger !py-1 !px-2.5">Hapus</button>
                         </form>
                     </td>
+                    @endif
                 </tr>
             @empty
-                <tr><td colspan="7" class="!py-10 text-center text-zinc-600">Belum ada log. Insiden yang terdeteksi akan muncul di sini.</td></tr>
+                <tr><td colspan="{{ $admin ? 7 : 6 }}" class="!py-10 text-center text-zinc-600">Belum ada log. Insiden yang terdeteksi akan muncul di sini.</td></tr>
             @endforelse
         </tbody>
     </table>

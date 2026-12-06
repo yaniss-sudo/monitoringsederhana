@@ -6,7 +6,7 @@
 @php $admin = auth()->user()?->isAdmin(); @endphp
 <div class="surface-card p-4">
     <h1 class="page-title">Server target</h1>
-    <p class="text-xs text-zinc-600 mt-1">Tiap ESP32 mengecek server di jaringannya sendiri (ping atau port TCP) lalu melaporkan hasilnya ke sini. Status DOWN muncul setelah {{ config('wids.server_fail_threshold') }} kegagalan berturut-turut.</p>
+    <p class="text-xs text-zinc-600 mt-1">Tiap ESP32 mengecek server di jaringannya sendiri (ping atau port TCP) lalu melaporkan hasilnya ke sini. Status DOWN muncul setelah {{ config('wids.server_fail_threshold') }} kegagalan berturut-turut dan dikirim ke Telegram, begitu juga saat server pulih.</p>
 </div>
 
 @if($admin)
@@ -83,8 +83,8 @@
 @push('scripts')
 <script>
 (function () {
-    const CLS = { UP: 'badge-ok', DOWN: 'badge-crit', UNKNOWN: 'badge-mute', STALE: 'badge-warn' };
-    const TXT = { UP: 'UP', DOWN: 'DOWN', UNKNOWN: 'Belum dicek', STALE: 'Data basi' };
+    const CLS = { UP: 'badge-ok', DOWN: 'badge-crit', UNKNOWN: 'badge-mute', STALE: 'badge-warn', DISABLED: 'badge-mute' };
+    const TXT = { UP: 'UP', DOWN: 'DOWN', UNKNOWN: 'Belum dicek', STALE: 'Data basi', DISABLED: 'Nonaktif' };
     async function tick() {
         try {
             const r = await fetch('{{ url('/api/servers/status') }}', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });

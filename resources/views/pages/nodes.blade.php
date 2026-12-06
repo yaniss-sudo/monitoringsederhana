@@ -4,7 +4,7 @@
 
 @section('content')
 <div class="surface-card p-4">
-    <h1 class="page-title">Nodes (ESP32)</h1>
+    <h1 class="page-title">Nodes (ESP32) &amp; Telegram</h1>
     <p class="text-xs text-zinc-600 mt-1">Satu node = satu ESP32 di satu jaringan atau lokasi. Tiap node punya token sendiri untuk mengirim data ke server ini.</p>
 </div>
 
@@ -19,15 +19,32 @@
     </div>
 @endif
 
-<div class="surface-card p-4 flex flex-wrap items-center justify-between gap-3">
-    <div>
-        <p class="text-sm font-semibold text-zinc-950">Notifikasi Telegram
-            <span class="badge {{ $telegramReady ? 'badge-ok' : 'badge-mute' }}">{{ $telegramReady ? 'Aktif' : 'Belum diatur' }}</span></p>
-        <p class="text-xs text-zinc-600 mt-1">Isi <span class="mono">TELEGRAM_BOT_TOKEN</span> dan <span class="mono">TELEGRAM_CHAT_ID</span> di file <span class="mono">.env</span>, lalu <span class="mono">php artisan config:clear</span>.</p>
+@php
+    $tgMin  = strtoupper((string) config('wids.telegram.min_severity', 'WARNING'));
+    $tgText = ['INFO' => 'Info', 'WARNING' => 'Peringatan', 'CRITICAL' => 'Kritis'];
+@endphp
+<div class="surface-card p-4 space-y-3">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <p class="text-sm font-semibold text-zinc-950">Notifikasi Telegram
+                <span class="badge {{ $telegramReady ? 'badge-ok' : 'badge-mute' }}">{{ $telegramReady ? 'Aktif' : 'Belum diatur' }}</span></p>
+            <p class="text-xs text-zinc-600 mt-1">Isi <span class="mono">TELEGRAM_BOT_TOKEN</span> dan <span class="mono">TELEGRAM_CHAT_ID</span> di file <span class="mono">.env</span>, lalu jalankan <span class="mono">php artisan config:clear</span>.
+                Tingkat minimum yang dikirim diatur lewat <span class="mono">TELEGRAM_MIN_SEVERITY</span> (saat ini: <strong>{{ $tgText[$tgMin] ?? $tgMin }}</strong>).</p>
+        </div>
+        @if($telegramReady)
+        <form method="POST" action="{{ route('telegram.test') }}">@csrf<button class="btn btn-quiet">Kirim pesan tes</button></form>
+        @endif
     </div>
-    @if($telegramReady)
-    <form method="POST" action="{{ route('telegram.test') }}">@csrf<button class="btn btn-quiet">Kirim pesan tes</button></form>
-    @endif
+    <div class="surface-well p-3 text-xs text-zinc-700 leading-relaxed">
+        <p class="font-semibold text-zinc-900 mb-1">Yang dikirim ke Telegram</p>
+        <ul class="list-disc pl-4 space-y-0.5">
+            <li>Serangan WiFi dan insiden kontrol akses bertingkat Peringatan / Kritis (deauth, evil twin, auth flood, perangkat tak dikenal, dan lain-lain)</li>
+            <li>Server target DOWN dan pulih</li>
+            <li>Node offline dan online kembali (jalankan <span class="mono">php artisan wids:watch</span> agar terdeteksi)</li>
+            <li>Insiden terkorelasi: serangan yang sama di dua node atau lebih</li>
+        </ul>
+        <p class="mt-1.5">Hasil speed test tidak dikirim.</p>
+    </div>
 </div>
 
 <form method="POST" action="{{ route('nodes.store') }}" class="surface-card p-4 grid grid-cols-1 md:grid-cols-3 gap-3 items-end">

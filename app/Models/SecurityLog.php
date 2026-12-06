@@ -26,6 +26,10 @@ class SecurityLog extends Model
         'SERVER_RECOVERED' => 'Server pulih',
         'NODE_OFFLINE'     => 'Node offline',
         'NODE_ONLINE'      => 'Node kembali online',
+        'UNKNOWN_DEVICE'   => 'Perangkat tak dikenal',
+        'BLOCKED_ATTEMPT'  => 'Perangkat diblokir mencoba terhubung',
+        'AUTH_FLOOD'       => 'Auth/asosiasi flood ke AP',
+        'CLIENT_FLOOD'     => 'Klien membanjiri trafik',
     ];
 
     public static function categoryLabel(string $category): string

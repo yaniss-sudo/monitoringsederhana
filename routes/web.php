@@ -4,6 +4,7 @@ use App\Http\Controllers\AttackMonitorController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ConfigurationController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\LogController;
 use App\Http\Controllers\MapController;
@@ -40,6 +41,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/configuration', [ConfigurationController::class, 'index'])->name('configuration.index');
     Route::get('/servers', [ServerController::class, 'index'])->name('servers.index');
     Route::get('/incidents', [IncidentController::class, 'index'])->name('incidents.index');
+    Route::get('/devices', [DeviceController::class, 'index'])->name('devices.index');
     Route::get('/map', [MapController::class, 'index'])->name('map.index');
 
     /* ---------- Aksi ubah/hapus: hanya admin ---------- */
@@ -69,6 +71,14 @@ Route::middleware('auth')->group(function () {
         Route::put('/servers/{server}', [ServerController::class, 'update'])->name('servers.update');
         Route::patch('/servers/{server}/toggle', [ServerController::class, 'toggle'])->name('servers.toggle');
         Route::delete('/servers/{server}', [ServerController::class, 'destroy'])->name('servers.destroy');
+
+        // Perangkat / kontrol akses router
+        Route::post('/devices', [DeviceController::class, 'store'])->name('devices.store');
+        Route::patch('/devices/{device}/status/{status}', [DeviceController::class, 'setStatus'])->name('devices.status');
+        Route::patch('/devices/{device}/name', [DeviceController::class, 'rename'])->name('devices.rename');
+        Route::delete('/devices/{device}', [DeviceController::class, 'destroy'])->name('devices.destroy');
+        Route::post('/nodes/{node}/approve-connected', [DeviceController::class, 'approveConnected'])->name('devices.approve');
+        Route::patch('/nodes/{node}/access', [DeviceController::class, 'access'])->name('nodes.access');
 
         // Insiden terkorelasi
         Route::patch('/incidents/{incident}/resolve', [IncidentController::class, 'resolve'])->name('incidents.resolve');

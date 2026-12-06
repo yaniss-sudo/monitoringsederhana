@@ -64,7 +64,7 @@
                     <span class="text-sm font-bold text-zinc-900">ESP32 WIDS</span>
                     <span id="esp-dot" class="w-2.5 h-2.5 rounded-full bg-zinc-400 inline-block" title="Memeriksa status ESP32..."></span>
                 </div>
-                <p class="mono text-[11px] text-zinc-600 mt-1">ESP32-D0WD-V3 · CSI sensing</p>
+                <p class="mono text-[11px] text-zinc-600 mt-1">ESP32 · Monitoring jaringan &amp; WIDS</p>
                 <p id="esp-status-text" class="text-[11px] text-zinc-500 mt-0.5">Memeriksa status...</p>
             </div>
 
@@ -81,43 +81,38 @@
                 </form>
             @endif
 
+            @php
+                // [route, pola route aktif, label, path ikon]
+                $navGroups = [
+                    'Pantau' => [
+                        ['home', 'home', 'Home', 'M3 10.5L12 3l9 7.5V21h-6v-6H9v6H3V10.5z'],
+                        ['monitoring.index', 'monitoring.*', 'Monitoring', 'M3 12h4l3-7 4 14 3-7h4'],
+                        ['servers.index', 'servers.*', 'Servers', 'M5 4h14v6H5zM5 14h14v6H5zM8 7h.01M8 17h.01'],
+                        ['map.index', 'map.*', 'Denah', 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zm0 0v14m6-12v14'],
+                    ],
+                    'Keamanan' => [
+                        ['attack.index', 'attack.*', 'Deteksi serangan', 'M12 3l8 4v5c0 5-3.5 8.5-8 9-4.5-.5-8-4-8-9V7l8-4zm0 5v4m0 4h.01'],
+                        ['incidents.index', 'incidents.*', 'Incidents', 'M12 3l9 16H3L12 3zm0 6v4m0 3h.01'],
+                        ['devices.index', 'devices.*', 'Devices', 'M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0M12 19.5h.01M2 9a15 15 0 0120 0'],
+                        ['logs.index', 'logs.*', 'Logs', 'M4 6h16M4 12h16M4 18h10'],
+                    ],
+                    'Alat' => [
+                        ['search.index', 'search.*', 'Target AP', 'M20 20l-3.5-3.5M11 4a7 7 0 100 14 7 7 0 000-14z'],
+                        ['speed.index', 'speed.*', 'Test speed', 'M12 4a8 8 0 00-8 8h2a6 6 0 0112 0h2a8 8 0 00-8-8zm0 8l4-4'],
+                    ],
+                ];
+            @endphp
             <nav class="nav-scroll md:block md:space-y-1">
-                <a href="{{ route('home') }}" @if(request()->routeIs('home')) aria-current="page" @endif class="nav-link {{ request()->routeIs('home') ? 'active' : 'text-zinc-800' }} flex items-center gap-3 px-3 py-2.5 text-[13px] font-semibold">
-                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V21h-6v-6H9v6H3V10.5z"/></svg>
-                    <span>Home</span>
-                </a>
-                <a href="{{ route('search.index') }}" @if(request()->routeIs('search.*')) aria-current="page" @endif class="nav-link {{ request()->routeIs('search.*') ? 'active' : 'text-zinc-800' }} flex items-center gap-3 px-3 py-2.5 text-[13px] font-semibold">
-                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 20l-3.5-3.5M11 4a7 7 0 100 14 7 7 0 000-14z"/></svg>
-                    <span>Search</span>
-                </a>
-                <a href="{{ route('monitoring.index') }}" @if(request()->routeIs('monitoring.*')) aria-current="page" @endif class="nav-link {{ request()->routeIs('monitoring.*') ? 'active' : 'text-zinc-800' }} flex items-center gap-3 px-3 py-2.5 text-[13px] font-semibold">
-                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l3-7 4 14 3-7h4"/></svg>
-                    <span>Monitoring</span>
-                </a>
-                <a href="{{ route('speed.index') }}" @if(request()->routeIs('speed.*')) aria-current="page" @endif class="nav-link {{ request()->routeIs('speed.*') ? 'active' : 'text-zinc-800' }} flex items-center gap-3 px-3 py-2.5 text-[13px] font-semibold">
-                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4a8 8 0 00-8 8h2a6 6 0 0112 0h2a8 8 0 00-8-8zm0 8l4-4"/></svg>
-                    <span>Test speed</span>
-                </a>
-                <a href="{{ route('servers.index') }}" @if(request()->routeIs('servers.*')) aria-current="page" @endif class="nav-link {{ request()->routeIs('servers.*') ? 'active' : 'text-zinc-800' }} flex items-center gap-3 px-3 py-2.5 text-[13px] font-semibold">
-                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 4h14v6H5zM5 14h14v6H5zM8 7h.01M8 17h.01"/></svg>
-                    <span>Servers</span>
-                </a>
-                <a href="{{ route('incidents.index') }}" @if(request()->routeIs('incidents.*')) aria-current="page" @endif class="nav-link {{ request()->routeIs('incidents.*') ? 'active' : 'text-zinc-800' }} flex items-center gap-3 px-3 py-2.5 text-[13px] font-semibold">
-                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l9 16H3L12 3zm0 6v4m0 3h.01"/></svg>
-                    <span>Incidents</span>
-                </a>
-                <a href="{{ route('map.index') }}" @if(request()->routeIs('map.*')) aria-current="page" @endif class="nav-link {{ request()->routeIs('map.*') ? 'active' : 'text-zinc-800' }} flex items-center gap-3 px-3 py-2.5 text-[13px] font-semibold">
-                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zm0 0v14m6-12v14"/></svg>
-                    <span>Denah</span>
-                </a>
-                <a href="{{ route('attack.index') }}" @if(request()->routeIs('attack.*')) aria-current="page" @endif class="nav-link {{ request()->routeIs('attack.*') ? 'active' : 'text-zinc-800' }} flex items-center gap-3 px-3 py-2.5 text-[13px] font-semibold">
-                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l8 4v5c0 5-3.5 8.5-8 9-4.5-.5-8-4-8-9V7l8-4zm0 5v4m0 4h.01"/></svg>
-                    <span>Checking attack</span>
-                </a>
-                <a href="{{ route('logs.index') }}" @if(request()->routeIs('logs.*')) aria-current="page" @endif class="nav-link {{ request()->routeIs('logs.*') ? 'active' : 'text-zinc-800' }} flex items-center gap-3 px-3 py-2.5 text-[13px] font-semibold">
-                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
-                    <span>Logs</span>
-                </a>
+                @foreach($navGroups as $groupLabel => $items)
+                    <p class="hidden md:block label uppercase tracking-wide !text-[10px] px-3 {{ $loop->first ? 'pt-0' : 'pt-3' }} pb-1">{{ $groupLabel }}</p>
+                    @foreach($items as [$routeName, $pattern, $label, $icon])
+                        @php $isActive = request()->routeIs($pattern); @endphp
+                        <a href="{{ route($routeName) }}" @if($isActive) aria-current="page" @endif class="nav-link {{ $isActive ? 'active' : 'text-zinc-800' }} flex items-center gap-3 px-3 py-2.5 text-[13px] font-semibold">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}"/></svg>
+                            <span>{{ $label }}</span>
+                        </a>
+                    @endforeach
+                @endforeach
             </nav>
         </div>
 
@@ -129,7 +124,7 @@
             @if(auth()->user()?->isAdmin())
                 <a href="{{ route('nodes.index') }}" class="nav-link {{ request()->routeIs('nodes.*') ? 'active' : 'text-zinc-800' }} flex items-center gap-3 px-3 py-2.5 rounded text-[13px] font-semibold mt-1">
                     <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M3 9h2m-2 6h2m14-6h2m-2 6h2M7 7h10v10H7z"/></svg>
-                    <span>Nodes (ESP32)</span>
+                    <span>Nodes &amp; Telegram</span>
                 </a>
             @endif
             @auth
@@ -150,14 +145,17 @@
     <!-- Main Workspace -->
     <main class="flex-1 min-w-0 p-4 md:p-6">
         <div class="max-w-6xl mx-auto space-y-5">
-            @php $globalCfg = \App\Models\Configuration::active(); @endphp
+            @php
+                $globalCfg = \App\Models\Configuration::active();
+                $telegramOn = app(\App\Services\TelegramNotifier::class)->enabled();
+            @endphp
 
             <!-- Top Global Status Bar -->
             <div class="surface-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
                 <div class="text-xs text-zinc-700 flex flex-wrap gap-x-4 gap-y-1">
                     <span>Node: <strong class="text-zinc-950">{{ \App\Models\Node::current()?->name ?? 'Belum ada node' }}</strong></span>
                     <span>Profil: <strong class="text-zinc-950">{{ $globalCfg->profile_name ?? 'Belum diatur' }}</strong></span>
-                    <span>Target: <strong class="text-zinc-950 mono">{{ $globalCfg->target_ssid ?? '5G' }} · CH {{ $globalCfg->channel ?? 6 }}</strong></span>
+                    <span>Target: <strong class="text-zinc-950 mono">{{ $globalCfg ? $globalCfg->target_ssid . ' · CH ' . $globalCfg->channel : '-' }}</strong></span>
                 </div>
                 <div class="flex items-center gap-2">
                     <div class="relative">
@@ -179,6 +177,11 @@
                             </ul>
                         </div>
                     </div>
+                    @if(auth()->user()?->isAdmin())
+                        <a href="{{ route('nodes.index') }}" class="badge {{ $telegramOn ? 'badge-ok' : 'badge-mute' }}" title="{{ $telegramOn ? 'Notifikasi Telegram aktif' : 'Telegram belum diatur di .env' }}">Telegram {{ $telegramOn ? 'aktif' : 'nonaktif' }}</a>
+                    @else
+                        <span class="badge {{ $telegramOn ? 'badge-ok' : 'badge-mute' }}">Telegram {{ $telegramOn ? 'aktif' : 'nonaktif' }}</span>
+                    @endif
                     <span class="badge {{ $globalCfg ? 'badge-ok' : 'badge-warn' }}">
                         {{ $globalCfg ? 'Terkonfigurasi' : 'Menunggu konfigurasi' }}
                     </span>
@@ -207,7 +210,6 @@
         (function () {
             const CATEGORY_LABEL = {
                 AI_ANOMALY: 'Anomali adaptif (AI)',
-                CSI_MOTION: 'Gerakan CSI',
                 DEAUTH_FLOOD: 'Deauth / disassoc flood',
                 EVIL_TWIN_AP: 'Evil twin / rogue AP',
                 PROBE_FLOOD: 'Probe flood',
@@ -217,7 +219,14 @@
                 SERVER_RECOVERED: 'Server pulih',
                 NODE_OFFLINE: 'Node offline',
                 NODE_ONLINE: 'Node online kembali',
+                UNKNOWN_DEVICE: 'Perangkat tak dikenal',
+                BLOCKED_ATTEMPT: 'Perangkat diblokir mencoba terhubung',
+                AUTH_FLOOD: 'Auth/asosiasi flood ke AP',
+                CLIENT_FLOOD: 'Klien membanjiri trafik',
+                SPEED_TEST: 'Speed test',
             };
+            // Deteksi gerakan sudah dihapus dari dasbor; log lama dari backend tidak ditampilkan sebagai notifikasi.
+            const HIDDEN_CATEGORIES = ['CSI_MOTION'];
             const MAX_TOASTS = 3;          // paling banyak popup tampil bersamaan
             const COALESCE_WINDOW_MS = 10000; // gabung insiden kategori sama dalam 10 detik jadi satu toast
 
@@ -353,13 +362,14 @@
                     const res = await fetch('/api/alerts/latest?after_id=' + lastId);
                     const json = await res.json();
 
-                    if (json.alerts && json.alerts.length) {
+                    const alerts = (json.alerts || []).filter(a => !HIDDEN_CATEGORIES.includes(a.category));
+                    if (alerts.length) {
                         if (!firstRun) {
-                            json.alerts.forEach(alert => {
+                            alerts.forEach(alert => {
                                 pushHistory(alert);
                                 unread += 1;
                                 // Popup langsung hanya untuk insiden Kritis (serangan nyata).
-                                // Peringatan (mis. gerakan CSI) cukup masuk lonceng notifikasi.
+                                // Peringatan cukup masuk lonceng notifikasi.
                                 if (alert.severity === 'CRITICAL') showToast(alert);
                             });
                             sessionStorage.setItem('wids_unread_count', unread);

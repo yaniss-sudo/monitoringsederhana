@@ -14,6 +14,14 @@ return [
     // Data hasil cek dianggap basi (status UNKNOWN) bila lebih lama dari ini (detik).
     'server_stale_after' => (int) env('WIDS_SERVER_STALE_AFTER', 60),
 
+    // --- Mode router ---
+    // Frame auth/asosiasi per detik ke AP router yang dianggap serangan.
+    'auth_flood_limit' => (int) env('WIDS_AUTH_FLOOD_LIMIT', 20),
+    // Frame data per detik dari satu klien yang dianggap membanjiri.
+    'client_flood_pps' => (int) env('WIDS_CLIENT_FLOOD_PPS', 600),
+    // Blokir otomatis klien pembanjir (default mati: salah deteksi bisa memblokir perangkat sah).
+    'auto_block_flood' => (bool) env('WIDS_AUTO_BLOCK_FLOOD', false),
+
     'telegram' => [
         'token'        => env('TELEGRAM_BOT_TOKEN'),
         'chat_id'      => env('TELEGRAM_CHAT_ID'),

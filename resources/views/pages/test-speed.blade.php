@@ -1,84 +1,75 @@
 @extends('layouts.app')
 
-@section('title', 'Test Speed & Link Quality')
+@section('title', 'Test Speed')
 
 @section('content')
 <div class="surface-card p-4 flex flex-wrap items-center justify-between gap-3">
     <div>
-        <h1 class="text-base font-bold uppercase text-zinc-950">Network Speed &amp; Link Quality Diagnostics</h1>
-        <p class="text-xs text-zinc-600">Pengujian dua segmen: Jalur Nirkabel ESP32 ↔ Gateway &amp; Throughput Internet Server</p>
+        <h1 class="page-title">Test speed &amp; kualitas link</h1>
+        <p class="text-xs text-zinc-600 mt-0.5">Dua segmen: jalur nirkabel ESP32 ↔ gateway (langsung dari node) dan throughput internet dari server. Hasil uji tersimpan di Logs; bila lambat atau loss tinggi, ditandai Peringatan.</p>
     </div>
-    <button onclick="runFullSpeedTest()" id="btn-bench" class="mono text-xs font-bold px-4 py-2 bg-[#18181B] text-white hover:bg-zinc-800">
-        RUN FULL SPEED TEST
-    </button>
+    <button onclick="runFullSpeedTest()" id="btn-bench" class="btn">Jalankan uji kecepatan</button>
 </div>
 
-<!-- Segmen 1: Real-time ESP32 Wireless Link -->
 <div class="space-y-2">
-    <h2 class="mono text-xs font-bold uppercase text-zinc-700">Segment A — ESP32 Wireless Link (Live Telemetry)</h2>
+    <h2 class="text-sm font-bold text-zinc-900">Segmen A — link nirkabel ESP32 <span id="link-state" class="ml-1"></span></h2>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div class="surface-card p-4">
-            <span class="mono text-[11px] text-zinc-600 uppercase">GATEWAY PING RTT</span>
-            <div id="esp-rtt" class="mono text-2xl font-bold text-zinc-950 mt-1">{{ number_format($latestWave->gateway_rtt ?? 0, 1) }} ms</div>
-            <p class="mono text-[11px] text-zinc-600 mt-1">ICMP Echo ESP32 ↔ Router</p>
+            <span class="label">RTT gateway</span>
+            <div id="esp-rtt" class="mono text-2xl font-bold text-zinc-950 mt-1">{{ number_format((float) ($latestWave->gateway_rtt ?? 0), 1) }} ms</div>
+            <p class="label mt-1">ICMP echo ESP32 ↔ router</p>
         </div>
         <div class="surface-card p-4">
-            <span class="mono text-[11px] text-zinc-600 uppercase">PACKET LOSS</span>
-            <div id="esp-loss" class="mono text-2xl font-bold {{ ($latestWave->packet_loss ?? 0) > 10 ? 'text-red-800' : 'text-emerald-800' }} mt-1">
-                {{ number_format($latestWave->packet_loss ?? 0, 1) }}%
+            <span class="label">Packet loss</span>
+            <div id="esp-loss" class="mono text-2xl font-bold {{ (float) ($latestWave->packet_loss ?? 0) > 10 ? 'text-red-800' : 'text-emerald-800' }} mt-1">
+                {{ number_format((float) ($latestWave->packet_loss ?? 0), 1) }}%
             </div>
-            <p class="mono text-[11px] text-zinc-600 mt-1">Rasio paket ICMP hilang</p>
+            <p class="label mt-1">Rasio paket ICMP hilang</p>
         </div>
         <div class="surface-card p-4">
-            <span class="mono text-[11px] text-zinc-600 uppercase">TELEMETRY UPLOAD RATE</span>
-            <div id="esp-ul" class="mono text-2xl font-bold text-zinc-950 mt-1">{{ number_format($latestWave->upload_kbps ?? 0, 1) }} Kbps</div>
-            <p class="mono text-[11px] text-zinc-600 mt-1">HTTP POST ESP32 → Laravel</p>
+            <span class="label">Upload telemetri</span>
+            <div id="esp-ul" class="mono text-2xl font-bold text-zinc-950 mt-1">{{ number_format((float) ($latestWave->upload_kbps ?? 0), 1) }} Kbps</div>
+            <p class="label mt-1">HTTP POST ESP32 → Laravel</p>
         </div>
     </div>
 </div>
 
-<!-- Segmen 2: Server WAN Speed Test -->
 <div class="space-y-2">
-    <h2 class="mono text-xs font-bold uppercase text-zinc-700">Segment B — Server WAN &amp; DNS Benchmark</h2>
+    <h2 class="text-sm font-bold text-zinc-900">Segmen B — WAN &amp; DNS server</h2>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div class="surface-card p-4">
-            <span class="mono text-[11px] text-zinc-600 uppercase">WAN DOWNLOAD SPEED</span>
+            <span class="label">Kecepatan unduh WAN</span>
             <div id="wan-dl" class="mono text-2xl font-bold text-zinc-950 mt-1">-- Mbps</div>
-            <p class="mono text-[11px] text-zinc-600 mt-1">Throughput unduh 2MB probe</p>
+            <p class="label mt-1">Unduh payload uji 2 MB</p>
         </div>
         <div class="surface-card p-4">
-            <span class="mono text-[11px] text-zinc-600 uppercase">DNS RESOLUTION</span>
+            <span class="label">Resolusi DNS</span>
             <div id="wan-dns" class="mono text-2xl font-bold text-zinc-950 mt-1">-- ms</div>
-            <p class="mono text-[11px] text-zinc-600 mt-1">Lookup resolver domain eksternal</p>
+            <p class="label mt-1">Lookup domain eksternal</p>
         </div>
         <div class="surface-card p-4">
-            <span class="mono text-[11px] text-zinc-600 uppercase">WAN STATUS</span>
+            <span class="label">Status WAN</span>
             <div id="wan-status" class="mono text-xl font-bold text-zinc-800 mt-1">IDLE</div>
-            <p class="mono text-[11px] text-zinc-600 mt-1">Klik tombol di atas untuk uji</p>
+            <p class="label mt-1">Klik tombol di atas untuk menguji</p>
         </div>
     </div>
 </div>
 
-<!-- Riwayat Uji Kecepatan -->
 <div class="surface-card overflow-x-auto">
-    <div class="px-4 py-3 border-b border-[#A3A3A3] mono text-xs font-bold uppercase">Speed Test Audit History</div>
-    <table class="w-full text-left border-collapse">
+    <div class="px-4 py-3 border-b border-[#C9C9CE] text-sm font-bold text-zinc-900">Riwayat uji kecepatan</div>
+    <table class="data-table w-full text-xs">
         <thead>
-            <tr class="bg-[#CFCFCF] border-b border-[#A3A3A3] mono text-[11px] uppercase">
-                <th class="p-3">TIMESTAMP</th>
-                <th class="p-3">PRIMARY METRICS</th>
-                <th class="p-3">DETAILS</th>
-            </tr>
+            <tr><th>Waktu</th><th>Metrik utama</th><th>Detail</th></tr>
         </thead>
-        <tbody class="divide-y divide-[#B5B5B5] mono text-xs">
+        <tbody>
             @forelse($history as $row)
                 <tr>
-                    <td class="p-3 whitespace-nowrap">{{ $row->created_at->format('Y-m-d H:i:s') }}</td>
-                    <td class="p-3 font-bold">{{ $row->metric_value }}</td>
-                    <td class="p-3">{{ $row->details }}</td>
+                    <td class="mono whitespace-nowrap">{{ $row->created_at->format('d M Y H:i:s') }}</td>
+                    <td class="mono font-semibold">{{ $row->metric_value }}</td>
+                    <td class="mono">{{ $row->details }}</td>
                 </tr>
             @empty
-                <tr><td colspan="3" class="p-4 text-center text-zinc-600">Belum ada riwayat pengujian kecepatan.</td></tr>
+                <tr><td colspan="3" class="!py-8 text-center text-zinc-600">Belum ada riwayat pengujian kecepatan.</td></tr>
             @endforelse
         </tbody>
     </table>
@@ -87,23 +78,35 @@
 
 @push('scripts')
 <script>
+const lossEl = document.getElementById('esp-loss');
+const linkState = document.getElementById('link-state');
+function setLinkState(text, cls) {
+    const el = document.createElement('span');
+    el.className = 'badge ' + cls;
+    el.textContent = text;
+    linkState.replaceChildren(el);
+}
+
 async function pollLiveEspLink() {
     try {
         const res = await fetch('/api/wifi-sensing/stream');
         const json = await res.json();
-        if (json.online && json.latest) {
-            document.getElementById('esp-rtt').textContent = `${Number(json.latest.gateway_rtt).toFixed(1)} ms`;
-            document.getElementById('esp-loss').textContent = `${Number(json.latest.packet_loss).toFixed(1)}%`;
-            document.getElementById('esp-ul').textContent = `${Number(json.latest.upload_kbps).toFixed(1)} Kbps`;
-        }
+        if (!json.online || !json.latest) { setLinkState('Node offline', 'badge-crit'); return; }
+        setLinkState('Live', 'badge-ok');
+        const loss = Number(json.latest.packet_loss) || 0;
+        document.getElementById('esp-rtt').textContent = `${(Number(json.latest.gateway_rtt) || 0).toFixed(1)} ms`;
+        lossEl.textContent = `${loss.toFixed(1)}%`;
+        lossEl.className = 'mono text-2xl font-bold mt-1 ' + (loss > 10 ? 'text-red-800' : 'text-emerald-800');
+        document.getElementById('esp-ul').textContent = `${(Number(json.latest.upload_kbps) || 0).toFixed(1)} Kbps`;
     } catch (e) {}
 }
+pollLiveEspLink();
 setInterval(pollLiveEspLink, 1000);
 
 async function runFullSpeedTest() {
     const btn = document.getElementById('btn-bench');
     btn.disabled = true;
-    btn.textContent = 'RUNNING PROBE...';
+    btn.textContent = 'Menguji…';
     document.getElementById('wan-status').textContent = 'TESTING...';
 
     try {
@@ -123,7 +126,7 @@ async function runFullSpeedTest() {
     } catch (err) {
         document.getElementById('wan-status').textContent = 'ERROR';
         btn.disabled = false;
-        btn.textContent = 'RUN FULL SPEED TEST';
+        btn.textContent = 'Jalankan uji kecepatan';
     }
 }
 </script>

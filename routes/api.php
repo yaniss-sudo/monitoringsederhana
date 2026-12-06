@@ -413,3 +413,6 @@ Route::middleware(['web', 'auth'])->group(function () {
         ]);
     });
 });
+
+// Mode router: kebijakan akses, laporan klien, status perangkat
+require __DIR__ . '/router_api.php';
