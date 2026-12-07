@@ -1,8 +1,7 @@
-# ESP32 WIDS — Wireless Intrusion Detection System
+# OVERSEE — ESP32 WIDS & Router Captive Portal
 
-Sistem pemantau keamanan Wi-Fi berbasis **ESP32** (sensor/router) dan **Laravel** (dasbor + API).
-Setiap ESP32 bertindak sebagai **node** yang mengirim data ke server Laravel. Server menganalisis
-data, mencatat insiden, mengirim notifikasi Telegram, dan menampilkannya di dasbor web.
+Sistem pemantau keamanan Wi-Fi (*Wireless Intrusion Detection System*), manajemen router, dan *captive portal* voucher berbasis **ESP32** dan **Laravel** (dasbor administrator + API).  
+Setiap ESP32 bertindak sebagai **node** yang mengirim data telemetri ke server Laravel. Server menganalisis trafik, mendeteksi serangan/anomali, mengirim notifikasi Telegram, serta mengatur kebijakan akses dan voucher yang terintegrasi dengan **WIDS Shop**.
 
 ## Daftar isi
 
@@ -18,13 +17,14 @@ data, mencatat insiden, mengirim notifikasi Telegram, dan menampilkannya di dasb
 10. [Referensi command Artisan](#10-referensi-command-artisan)
 11. [Cara kerja deteksi](#11-cara-kerja-deteksi)
 12. [Mode router, kebijakan akses, dan voucher](#12-mode-router-kebijakan-akses-dan-voucher)
-13. [Telegram, server target, insiden, dan denah](#13-telegram-server-target-insiden-dan-denah)
-14. [Peran pengguna](#14-peran-pengguna)
-15. [Referensi API](#15-referensi-api)
-16. [Pengujian](#16-pengujian)
-17. [Troubleshooting](#17-troubleshooting)
-18. [Keamanan dan produksi](#18-keamanan-dan-produksi)
-19. [Batasan](#19-batasan)
+13. [Integrasi WIDS Shop (Web Pelanggan)](#13-integrasi-wids-shop-web-pelanggan)
+14. [Telegram, server target, insiden, dan denah](#14-telegram-server-target-insiden-dan-denah)
+15. [Peran pengguna](#15-peran-pengguna)
+16. [Referensi API](#16-referensi-api)
+17. [Pengujian](#17-pengujian)
+18. [Troubleshooting](#18-troubleshooting)
+19. [Keamanan dan produksi](#19-keamanan-dan-produksi)
+20. [Batasan](#20-batasan)
 
 ---
 
@@ -38,21 +38,27 @@ data, mencatat insiden, mengirim notifikasi Telegram, dan menampilkannya di dasb
 - **Monitoring server target**: cek ping/TCP dari sisi node, status UP/DOWN, latensi, uptime 24 jam.
 - **Insiden terkorelasi**: serangan sama di ≥ 2 node dalam jendela waktu tertentu digabung menjadi satu insiden.
 - **Notifikasi Telegram** untuk log penting, server DOWN/pulih, node offline/online, dan insiden.
-- **Mode router + captive portal**: ESP32 menjadi router (STA + SoftAP + NAT) dengan login voucher, kebijakan `open` / `blocklist` / `allowlist`, dan batas jumlah klien.
+- **Mode router + Walled Garden + Captive Portal**: ESP32 bertindak sebagai router (STA + SoftAP + NAT) dengan intersepsi DNS, pemblokiran Private DNS (DoT) sebelum login, login voucher `/hotspot/login`, portal cadangan lokal di ESP32 (`/portal-fallback`), kebijakan `open` / `blocklist` / `allowlist`, dan batas jumlah klien.
+- **API Integrasi Toko (`WIDS Shop`)**: penerbitan voucher otomatis dan pengecekan sisa waktu dari aplikasi toko pelanggan terpisah tanpa mengekspos dasbor administrator.
 - **Denah gedung**: unggah gambar denah, tempatkan penanda node, warna berubah sesuai status.
-- **Dasbor responsif** (HP, tablet, desktop), pencarian menu `Ctrl+K`, lonceng notifikasi.
+- **Dasbor gelap responsif** (HP, tablet, desktop), pencarian menu `Ctrl+K`, lonceng notifikasi, dan manajemen profil admin.
 - **Dua peran**: `admin` dan `viewer`.
 
 ## 2. Arsitektur
 
 ```
-  Klien Wi-Fi ──► [ ESP32 node ]  ──(HTTP, Bearer token node)──►  [ Laravel ]
-                   • sniffer 802.11                                  • API ingest
-                   • CSI                                             • AnomalyDetector
-                   • ping/TCP check                                  • IncidentCorrelator
-                   • router + NAT + portal                           • TelegramNotifier
-                         ▲                                           • Dasbor (Blade)
-                         └──── kebijakan akses & daftar target ◄─────┘   SQLite
+  Klien Wi-Fi ──► [ ESP32 node ]  ──(HTTP, Bearer token node)──►  [ OVERSEE :8000 ]
+                   • sniffer 802.11                                  • API ingest & WIDS
+                   • CSI motion sensing                              • AnomalyDetector & Correlator
+                   • ping/TCP target check                           • Router Policy & Portal Login
+                   • router + NAT + Walled Garden                    • TelegramNotifier & Dasbor
+                   • fallback portal (:80)                                 ▲
+                         ▲                                                 │ (Bearer WIDS_SHOP_API_KEY)
+                         └──── kebijakan akses & daftar target ◄───────────┤
+                                                                           │
+  Pembeli ──────────────────────────────────────────────────────►  [ WIDS Shop :8080 ]
+                                                                     • Katalog paket & pemesanan
+                                                                     • Upload bukti & cek voucher
 ```
 
 Alur singkat:
@@ -61,7 +67,8 @@ Alur singkat:
 2. Laravel memvalidasi, menyimpan, menjalankan aturan tetap dan `AnomalyDetector`, lalu membuat `SecurityLog`.
 3. `IncidentCorrelator` menggabungkan log sejenis dari beberapa node menjadi satu insiden.
 4. Log/insiden penting dikirim ke Telegram dan tampil di dasbor.
-5. Pada mode router, ESP32 mengambil kebijakan akses dari `GET /api/node/policy` dan melaporkan klien lewat `POST /api/node/clients`.
+5. Pada mode router, ESP32 mengambil kebijakan akses dari `GET /api/node/policy` setiap 2 detik dan melaporkan klien lewat `POST /api/node/clients`.
+6. Saat pembayaran pelanggan dikonfirmasi di **WIDS Shop**, toko memanggil `POST /api/shop/vouchers` untuk menerbitkan kode voucher baru di OVERSEE.
 
 ## 3. Kebutuhan
 
@@ -86,24 +93,27 @@ Alur singkat:
 ```
 app/
   Console/Commands/     wids:user-create, wids:node-create, wids:watch
-  Http/Controllers/     Dashboard, Voucher, Device, Server, Incident, Map, dst.
-  Http/Middleware/      AuthenticateNode (token ESP32), EnsureAdmin
+  Http/Controllers/     Dashboard, Voucher, ShopApi, Device, Server, Incident, Map, Profile, dst.
+  Http/Middleware/      AuthenticateNode (token ESP32), AuthenticateShop (API key toko), EnsureAdmin
   Models/               Node, WifiWave, SecurityLog, Device, Voucher, Server, Incident, ...
   Services/             AnomalyDetector, IncidentCorrelator, ServerMonitor, TelegramNotifier
-config/wids.php         Ambang batas dan opsi WIDS (bisa diubah lewat .env)
-database/migrations/    Skema database
-resources/views/        Halaman dasbor, portal voucher, login
+config/
+  wids.php              Ambang batas dan opsi WIDS (bisa diubah lewat .env)
+  wids_shop.php         Konfigurasi API key & integrasi WIDS Shop
+database/migrations/    Skema database (termasuk external_ref pada vouchers)
+resources/views/        Halaman dasbor OVERSEE, portal voucher (/hotspot/login), login admin
 routes/
-  web.php               Dasbor dan portal
+  web.php               Dasbor admin dan portal login hotspot
   api.php               API ingest node + API baca dasbor
   router_api.php        API mode router (kebijakan, klien, verifikasi voucher)
+  shop_api.php          API penerbitan & pengecekan voucher untuk WIDS Shop
 kode untuk esp32/       Firmware ESP32 (.ino)
 untuk testing/          Skrip simulasi tanpa ESP32 (curl)
 tests/                  Pengujian PHPUnit (Feature & Unit)
 ```
 
 > Catatan: pastikan hanya ada **satu** salinan folder `app/`, `config/`, dan `tests/` di root proyek.
-> Salinan di dalam `database/` bukan bagian aplikasi dan sebaiknya dihapus.
+> Jika terdapat salinan folder proyek di dalam `database/`, hapus folder salinan tersebut dan sisakan hanya `factories/`, `migrations/`, `seeders/`, serta `database.sqlite`.
 
 ## 5. Instalasi
 
@@ -150,7 +160,7 @@ Jika `composer.json` memiliki skrip `setup`, langkah 2–5 dapat diringkas menja
 Jika tidak ada `.env.example`, buat `.env` minimal seperti berikut:
 
 ```env
-APP_NAME="ESP32 WIDS"
+APP_NAME="OVERSEE"
 APP_ENV=local            # gunakan production saat demo/penggunaan nyata
 APP_DEBUG=true           # gunakan false saat demo/penggunaan nyata
 APP_URL=http://localhost:8000
@@ -163,6 +173,9 @@ DB_CONNECTION=sqlite
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=
 TELEGRAM_MIN_SEVERITY=WARNING      # INFO | WARNING | CRITICAL
+
+# --- Integrasi WIDS Shop (opsional, samakan key dengan .env WIDS Shop) ---
+WIDS_SHOP_API_KEY=                 # buat dengan: php -r "echo bin2hex(random_bytes(24)) . PHP_EOL;"
 
 # --- Ambang WIDS (opsional, nilai di bawah adalah bawaan) ---
 WIDS_CORRELATION_WINDOW=30         # detik, jendela penggabungan insiden
@@ -197,8 +210,8 @@ php artisan wids:node-create "Node Lab" --location="Lab Jaringan" --adopt-legacy
 php artisan wids:node-create "Node Ruang Server" --location="Ruang Server"
 ```
 
-> **Token node hanya tampil sekali** di terminal. Salin dan simpan. Di database hanya tersimpan hash SHA-256-nya.
-> Jika token hilang atau bocor, buat node baru (atau buat token baru) dan nonaktifkan node lama dari menu **Nodes**.
+> **Token node hanya tampil sekali** di terminal. Salin dan simpan. Di database hanya tersimpan hash SHA-256-nya.  
+> Jika token hilang atau bocor, buat token baru (rotasi) atau buat node baru dan nonaktifkan node lama dari menu **Nodes**.
 
 Node juga bisa dikelola dari dasbor (menu **Nodes**, khusus admin).
 
@@ -212,9 +225,11 @@ Firmware ada di `kode untuk esp32/esp32_router_wids.ino`.
    | Variabel | Isi |
    |---|---|
    | `UPLINK_SSID`, `UPLINK_PASS` | Wi-Fi sumber internet (mis. hotspot HP) |
-   | `AP_SSID`, `AP_PASS` | Wi-Fi yang dipancarkan ESP32 (kosongkan sandi agar captive portal muncul otomatis) |
-   | `AP_HW_MAX_CLIENTS` | Batas klien perangkat keras |
-   | `LARAVEL_IP`, `LARAVEL_PORT` | Alamat server Laravel |
+   | `AP_SSID`, `AP_PASS` | Wi-Fi yang dipancarkan ESP32 (`ESP-Router`; kosongkan sandi agar captive portal muncul otomatis) |
+   | `AP_HW_MAX_CLIENTS` | Batas klien perangkat keras (bawaan `8`) |
+   | `LARAVEL_IP` | IP laptop/server OVERSEE & WIDS Shop |
+   | `LARAVEL_PORT` | Port OVERSEE (bawaan `8000`) |
+   | `SHOP_PORT` | Port WIDS Shop pada Walled Garden (bawaan `8080`, agar pembeli bisa membuka toko sebelum punya voucher) |
    | `API_BASE` | `http://<IP-server>:8000/api` |
    | `PORTAL_LOGIN_URL` | `http://<IP-server>:8000/hotspot/login` |
    | `NODE_TOKEN` | Token yang dihasilkan `wids:node-create` |
@@ -230,23 +245,23 @@ Firmware ada di `kode untuk esp32/esp32_router_wids.ino`.
 Gunakan beberapa terminal:
 
 ```bash
-# Terminal 1 — server web (jangan hanya 127.0.0.1 agar ESP32 bisa menjangkau)
+# Terminal 1 — server OVERSEE (gunakan 0.0.0.0 agar ESP32 dan klien Wi-Fi bisa menjangkau)
 php artisan serve --host=0.0.0.0 --port=8000
 
 # Terminal 2 — pengawas node offline/online dan notifikasinya
 php artisan wids:watch --interval=3
 ```
 
-Buka `http://<IP-server>:8000`, login, lalu pilih node di sidebar.
+Buka `http://<IP-server>:8000`, login sebagai admin, lalu pilih node di sidebar.
 
-Untuk lebih dari satu atau dua node, gunakan **Nginx + PHP-FPM** karena `php artisan serve` bersifat single-thread.
+Untuk lebih dari satu atau dua node, gunakan **Nginx + PHP-FPM** karena `php artisan serve` bersifat single-thread.  
 `wids:watch` sebaiknya dijalankan lewat **Supervisor** atau **systemd** agar hidup terus.
 
 Contoh Supervisor:
 
 ```ini
 [program:wids-watch]
-command=php /var/www/wids/artisan wids:watch --interval=3
+command=php /var/www/oversee/artisan wids:watch --interval=3
 autostart=true
 autorestart=true
 user=www-data
@@ -299,22 +314,19 @@ Tingkat keparahan: `INFO`, `WARNING`, `CRITICAL`. Status log: `OPEN` atau `RESOL
 - Tidak mencatat ulang bila aturan tetap sudah mencatat serangan sejenis dalam 30 detik terakhir.
 - Fitur deauth dan rogue AP selalu berstatus `CRITICAL`.
 
-Sampel baru bisa dikumpulkan lebih cepat dengan skrip `test-dos.sh baseline` (lihat [Pengujian](#16-pengujian)).
+Sampel baru bisa dikumpulkan lebih cepat dengan skrip `test-dos.sh baseline` (lihat [Pengujian](#17-pengujian)).
 
 ### Korelasi insiden (`IncidentCorrelator`)
 
-Log kategori `DEAUTH_FLOOD`, `EVIL_TWIN_AP`, `PROBE_FLOOD`, atau `BEACON_FLOOD` yang muncul di **≥ 2 node** dalam
-`WIDS_CORRELATION_WINDOW` detik (bawaan 30) digabung menjadi satu insiden. Sumber yang tidak dikenal
-(`UNKNOWN`, `SCANNER`, `NONE`) tidak digabung. Gerakan CSI di beberapa node **bukan** insiden.
+Log kategori `DEAUTH_FLOOD`, `EVIL_TWIN_AP`, `PROBE_FLOOD`, atau `BEACON_FLOOD` yang muncul di **≥ 2 node** dalam `WIDS_CORRELATION_WINDOW` detik (bawaan 30) digabung menjadi satu insiden. Sumber yang tidak dikenal (`UNKNOWN`, `SCANNER`, `NONE`) tidak digabung. Gerakan CSI di beberapa node **bukan** insiden.
 
 ### Profil konfigurasi per node
 
-Menu **Configuration** menyimpan profil per node: SSID/BSSID target, kanal, ambang CSI (bawaan `3.87`),
-batas DoS (bawaan `15`), dan interval sampling (bawaan `20`). Hanya satu profil aktif per node.
+Menu **Configuration** menyimpan profil per node: SSID/BSSID target, kanal, ambang CSI (bawaan `3.87`), batas DoS (bawaan `15`), dan interval sampling (bawaan `20`). Hanya satu profil aktif per node.
 
 ## 12. Mode router, kebijakan akses, dan voucher
 
-Pada mode router, ESP32 memancarkan AP sendiri, melakukan NAT, dan mengarahkan klien ke captive portal Laravel.
+Pada mode router, ESP32 memancarkan AP sendiri (`192.168.50.1`), melakukan NAT, memblokir DNS eksternal/DoT untuk klien yang belum terotorisasi (*Walled Garden*), dan mengarahkan klien ke captive portal OVERSEE.
 
 ### Kebijakan akses
 
@@ -322,9 +334,9 @@ Pada mode router, ESP32 memancarkan AP sendiri, melakukan NAT, dan mengarahkan k
 |---|---|
 | `open` | Semua klien boleh, sampai batas `max_clients`. |
 | `blocklist` | Semua boleh kecuali MAC yang diblokir. |
-| `allowlist` | Hanya MAC berstatus `allowed` yang boleh. |
+| `allowlist` | Hanya MAC berstatus `allowed` yang boleh (mode wajib untuk sistem voucher). |
 
-Status perangkat: `pending`, `allowed`, `blocked`. Status `blocked` selalu menang atas `allowed`.
+Status perangkat: `pending`, `allowed`, `blocked`. Status `blocked` selalu menang atas `allowed`.  
 Mode dan batas klien diatur per node dari menu **Devices**.
 
 Format kebijakan yang diambil ESP32 dari `GET /api/node/policy` (teks biasa):
@@ -335,17 +347,33 @@ A|AA:BB:CC:DD:EE:FF      # diizinkan
 B|AA:BB:CC:DD:EE:FF      # diblokir
 ```
 
-### Voucher
+### Voucher & Portal Login
 
-1. Admin membuat voucher di menu **Vouchers**: jumlah 1–50 per sekali buat, durasi 5–10.080 menit. Kode berisi 6 karakter.
-2. Klien terhubung ke AP ESP32 dan dialihkan ke `/hotspot/login`.
-3. Klien memasukkan kode. Pada pemakaian pertama voucher **dikunci ke satu MAC** dan masa aktif mulai berjalan.
+1. Admin membuat voucher secara manual di menu **Vouchers** (1–50 per sekali buat, durasi 5–10.080 menit, kode 6 karakter) atau otomatis melalui **WIDS Shop**.
+2. Klien terhubung ke AP ESP32 dan dialihkan ke `/hotspot/login?mac=XX:XX:XX:XX:XX:XX` (atau dapat memakai `/portal-fallback` di `http://192.168.50.1` bila *AP Isolation* hotspot HP aktif).
+3. Klien memasukkan kode voucher. Pada pemakaian pertama voucher **dikunci ke satu MAC** dan masa aktif mulai berjalan.
 4. Perangkat lain yang mencoba memakai voucher yang sama ditolak.
-5. Setelah masa aktif habis, status voucher menjadi `expired` dan perangkat kembali `pending`.
+5. Setelah masa aktif habis, `GET /api/node/policy` otomatis mengubah status voucher menjadi `expired` dan mengembalikan perangkat dari `allowed` ke `pending`.
 
-Status voucher: `unused`, `active`, `expired`. Admin dapat mencabut (*revoke*), menghapus, atau membersihkan voucher kedaluwarsa.
+Status voucher: `unused`, `active`, `expired`. Admin dapat mencabut (*revoke*), menghapus, atau membersihkan voucher kedaluwarsa di menu **Vouchers**.
 
-## 13. Telegram, server target, insiden, dan denah
+## 13. Integrasi WIDS Shop (Web Pelanggan)
+
+**OVERSEE** dikhususkan untuk administrator jaringan, sedangkan pembelian mandiri oleh pelanggan dilayani oleh aplikasi terpisah **WIDS Shop** (umumnya di port `:8080`).
+
+1. Buat API key acak 48 karakter heksadesimal:
+   ```bash
+   php -r "echo bin2hex(random_bytes(24)) . PHP_EOL;"
+   ```
+2. Pasang key yang sama persis di `.env` **OVERSEE** dan `.env` **WIDS Shop**:
+   ```env
+   WIDS_SHOP_API_KEY=<key_yang_sama>
+   ```
+3. Jalankan `php artisan config:clear` di kedua aplikasi.
+4. Pastikan port `8080` (`SHOP_PORT`) diizinkan pada *Walled Garden* ESP32 agar klien yang belum memiliki voucher dapat mengakses etalase toko dan mengunggah bukti transfer lokal.
+5. Setelah pembayaran dikonfirmasi admin di **WIDS Shop**, toko memanggil `POST /api/shop/vouchers` dengan `external_ref` (kode pesanan) sehingga voucher tidak akan terbit ganda meskipun permintaan diulang.
+
+## 14. Telegram, server target, insiden, dan denah
 
 ### Telegram
 
@@ -359,10 +387,9 @@ Pesan dikirim sebagai teks biasa (tanpa parse mode) untuk menghindari injeksi fo
 
 ### Server target
 
-Menu **Servers**: tambahkan target per node (ping atau port TCP), maksimal 8 per node.
-ESP32 mengambil daftar target tiap 30 detik, mengecek tiap 5 detik, dan melaporkan hasilnya bersama data sensor.
+Menu **Servers**: tambahkan target per node (ping atau port TCP), maksimal 8 per node.  
+ESP32 mengambil daftar target tiap 30 detik, mengecek tiap 5 detik, dan melaporkan hasilnya bersama data sensor.  
 Status `UP`, `DOWN`, atau `UNKNOWN`; `DOWN` ditetapkan setelah gagal berturut-turut sebanyak `WIDS_SERVER_FAIL_THRESHOLD`.
-Host hanya boleh berupa IP atau nama host (tanpa karakter pemisah).
 
 ### Insiden
 
@@ -370,11 +397,11 @@ Menu **Incidents** menampilkan insiden terkorelasi. Admin dapat menandainya `RES
 
 ### Denah
 
-Menu **Map**: admin mengunggah gambar denah (PNG/JPG/WebP; SVG ditolak), lalu menyeret penanda tiap node.
-Warna: hijau normal, merah bermasalah, oranye ada gerakan, abu-abu nonaktif.
+Menu **Map**: admin mengunggah gambar denah (PNG/JPG/WebP; SVG ditolak), lalu menyeret penanda tiap node.  
+Warna: hijau normal, merah bermasalah, oranye ada gerakan, abu-abu nonaktif.  
 Folder `public/uploads` harus bisa ditulis web server.
 
-## 14. Peran pengguna
+## 15. Peran pengguna
 
 | Aksi | `viewer` | `admin` |
 |---|:---:|:---:|
@@ -383,11 +410,11 @@ Folder `public/uploads` harus bisa ditulis web server.
 | Ubah konfigurasi, target, server | ❌ | ✅ |
 | Hapus / selesaikan log dan insiden | ❌ | ✅ |
 | Kelola perangkat dan voucher | ❌ | ✅ |
-| Kelola node, denah, Telegram, profil | ❌ | ✅ |
+| Kelola node, denah, Telegram, profil akun | ❌ | ✅ |
 
 Percobaan login dibatasi **5 kali per menit** per kombinasi IP + email.
 
-## 15. Referensi API
+## 16. Referensi API
 
 ### Dipanggil ESP32 (header `Authorization: Bearer <token node>`, batas 300 permintaan/menit per token)
 
@@ -395,30 +422,24 @@ Percobaan login dibatasi **5 kali per menit** per kombinasi IP + email.
 |---|---|---|
 | `POST` | `/api/wifi-sensing` | Mengirim sampel CSI, WIDS, kualitas link, dan hasil cek server |
 | `GET` | `/api/node/targets` | Mengambil daftar server target |
-| `GET` | `/api/node/policy` | Mengambil kebijakan akses (mode router) |
+| `GET` | `/api/node/policy` | Mengambil kebijakan akses (mode router) & mencabut voucher kedaluwarsa |
 | `POST` | `/api/node/clients` | Melaporkan klien terhubung, yang ditolak, dan statistik serangan sisi AP |
-| `POST` | `/api/portal/verify` | Verifikasi voucher dari captive portal |
+| `POST` | `/api/portal/verify` | Verifikasi voucher dari fallback portal ESP32 |
 | `GET` | `/api/portal/active-clients` | Sinkronisasi daftar MAC aktif |
 
-Contoh isi `POST /api/wifi-sensing`:
+### Dipanggil WIDS Shop (header `Authorization: Bearer <WIDS_SHOP_API_KEY>`, batas 300 permintaan/menit)
 
-```json
-{
-  "wave": 1.1, "threshold": 3.87, "detected": false,
-  "pps": 100, "gateway_rtt": 8.0, "packet_loss": 0.5, "upload_kbps": 500,
-  "deauth_pps": 0, "beacon_pps": 2, "probe_pps": 2,
-  "rogue_ap_count": 0, "rogue_bssid": "NONE", "attacker_mac": "NONE"
-}
-```
-
-Semua angka divalidasi dengan batas tertentu, dan MAC harus berformat valid. Input tidak valid ditolak dengan `422`.
+| Metode | Endpoint | Fungsi |
+|---|---|---|
+| `POST` | `/api/shop/vouchers` | Menerbitkan voucher baru secara idempoten (`duration_minutes`, `external_ref`, `note`) |
+| `GET` | `/api/shop/vouchers/{code}` | Memeriksa status (`unused`, `active`, `expired`) dan sisa detik voucher |
 
 ### Dipanggil dasbor (wajib login)
 
-`GET /api/alerts/latest`, `/api/nodes/status`, `/api/nodes/overview`, `/api/servers/status`,
+`GET /api/alerts/latest`, `/api/nodes/status`, `/api/nodes/overview`, `/api/servers/status`,  
 `/api/map/status`, `/api/devices/status`, `/api/wifi-sensing/health`, `/api/wifi-sensing/stream`.
 
-## 16. Pengujian
+## 17. Pengujian
 
 ### Pengujian otomatis
 
@@ -428,8 +449,7 @@ php artisan test
 composer test
 ```
 
-Pengujian memakai SQLite di memori (`:memory:`). Cakupan saat ini antara lain: ingest tanpa token / token salah / node nonaktif,
-validasi MAC, log deauth `CRITICAL`, pengalihan tamu ke login, pembatasan peran, korelasi insiden antar node, router, dan voucher.
+Pengujian memakai SQLite di memori (`:memory:`). Cakupan saat ini antara lain: ingest tanpa token / token salah / node nonaktif, validasi MAC, log deauth `CRITICAL`, pengalihan tamu ke login, pembatasan peran, korelasi insiden antar node, router, dan voucher.
 
 ### Simulasi tanpa ESP32 (folder `untuk testing/`)
 
@@ -439,24 +459,11 @@ Beri izin eksekusi: `chmod +x "untuk testing/"*.sh`
 
 ```bash
 export NODE_TOKEN=wids_xxx
-export API_URL=http://127.0.0.1:8000/api/wifi-sensing
+export API_URL=[http://127.0.0.1:8000/api/wifi-sensing](http://127.0.0.1:8000/api/wifi-sensing)
 
 ./test-dos.sh baseline          # 70 sampel normal (mengisi baseline)
 ./test-dos.sh attack            # 10 sampel deauth_pps tinggi
 ./test-dos.sh attack 80 20      # deauth_pps=80, 20 kali
-```
-
-**Mode router**
-
-```bash
-export NODE_TOKEN=wids_xxx
-export API_BASE=http://127.0.0.1:8000/api
-
-./test-router.sh policy                       # lihat kebijakan yang akan dimuat ESP32
-./test-router.sh join AA:BB:CC:DD:EE:01       # simulasi klien terhubung
-./test-router.sh denied AA:BB:CC:DD:EE:99     # simulasi perangkat asing ditolak
-./test-router.sh authflood                    # simulasi banjir auth
-./test-router.sh clientflood AA:BB:CC:DD:EE:01
 ```
 
 **Server target dan korelasi insiden**
@@ -474,12 +481,14 @@ NODE_TOKEN_A=wids_aaa NODE_TOKEN_B=wids_bbb ./test-fitur-baru.sh korelasi
 - Login sebagai `viewer`, coba hapus log: harus **403**.
 - Matikan satu ESP32: kartu node-nya menjadi **Offline** dalam beberapa detik, node lain tetap **Online** (pastikan `wids:watch` berjalan).
 
-## 17. Troubleshooting
+## 18. Troubleshooting
 
 | Gejala | Penyebab / solusi |
 |---|---|
 | ESP32 menerima `401` | `NODE_TOKEN` salah, node nonaktif, atau node dihapus. Buat token baru. |
+| WIDS Shop gagal menerbitkan voucher | `WIDS_SHOP_API_KEY` di `.env` OVERSEE dan WIDS Shop tidak cocok, atau port `8000` belum jalan. |
 | ESP32 tidak bisa menjangkau server | Jalankan `artisan serve --host=0.0.0.0`, cek firewall dan IP di firmware. |
+| Klien gagal membuka portal login | Pastikan *Private DNS* di HP klien mati/otomatis, atau gunakan `/portal-fallback` di `http://192.168.50.1`. |
 | `attempt to write a readonly database` | File dan folder `database/` harus bisa ditulis user web server: `chmod -R ug+rw database`. |
 | `syntax error ... endforeach` atau error view lain setelah update | `php artisan view:clear`, lalu `Ctrl+F5` di browser. |
 | Perubahan `.env` tidak berlaku | `php artisan config:clear`. |
@@ -489,12 +498,12 @@ NODE_TOKEN_A=wids_aaa NODE_TOKEN_B=wids_bbb ./test-fitur-baru.sh korelasi
 | Denah gagal diunggah | `public/uploads` belum bisa ditulis, atau format bukan PNG/JPG/WebP. |
 | Tampilan berantakan setelah update | `npm run build`, lalu hapus cache view dan browser. |
 
-## 18. Keamanan dan produksi
+## 19. Keamanan dan produksi
 
 Yang sudah diterapkan:
 
-- Token node disimpan sebagai hash SHA-256, dibatasi 300 permintaan/menit.
-- Dasbor dan API baca wajib login; ubah/hapus hanya untuk admin.
+- Token node dan API key toko diautentikasi lewat header `Authorization: Bearer`, dibatasi 300 permintaan/menit.
+- Dasbor administrator dan API baca wajib login; ubah/hapus hanya untuk admin.
 - Login dibatasi 5 percobaan/menit.
 - Input ESP32 divalidasi ketat; panel notifikasi memakai `textContent` (bukan `innerHTML`) sehingga aman dari XSS lewat MAC/BSSID.
 - Unggahan denah hanya PNG/JPG/WebP dengan nama file tetap.
@@ -503,16 +512,16 @@ Yang sudah diterapkan:
 Yang perlu Anda lakukan sebelum demo atau penggunaan nyata:
 
 1. Atur `APP_ENV=production` dan `APP_DEBUG=false`.
-2. Pasang **HTTPS** (Nginx/Caddy di depan Laravel). Saat ini ESP32 mengirim lewat HTTP biasa.
-3. Jangan menyimpan token node, sandi Wi-Fi, atau `.env` di repositori. Cabut dan buat ulang token yang pernah terekspos.
+2. Pasang **HTTPS** (Nginx/Caddy di depan Laravel) bila diakses melalui jaringan publik.
+3. Jangan menyimpan token node, `WIDS_SHOP_API_KEY`, sandi Wi-Fi, atau `.env` di repositori. Cabut dan buat ulang token yang pernah terekspos.
 4. Jangan sertakan `database.sqlite` dan `storage/logs/*.log` saat membagikan proyek; masukkan ke `.gitignore`.
 5. Beri izin tulis hanya pada `storage/`, `bootstrap/cache/`, `database/`, dan `public/uploads/`.
 6. Gunakan Nginx + PHP-FPM dan Supervisor untuk `wids:watch`.
 7. Biarkan `WIDS_AUTO_BLOCK_FLOOD=false` kecuali Anda sudah menguji ambang batasnya, agar perangkat sah tidak terblokir.
 
-## 19. Batasan
+## 20. Batasan
 
 - Kode diuji dengan pengujian PHPUnit dan skrip simulasi; pengujian dengan perangkat ESP32 sungguhan perlu dilakukan di lingkungan Anda dan mungkin membutuhkan penyesuaian ambang.
 - Deteksi berbasis sniffer 802.11 pada ESP32 terbatas pada satu kanal pada satu waktu.
-- Kode voucher 6 karakter cocok untuk penggunaan skala kecil/demo; untuk penggunaan luas, tambahkan pembatasan percobaan pada portal dan perpanjang kode.
+- Kode voucher 6 karakter cocok untuk penggunaan skala kecil/demo; untuk penggunaan luas, tambahkan pembatasan percobaan pada portal (`/hotspot/login`) dan perpanjang kode.
 - Proyek ini ditujukan untuk memantau dan mengamankan jaringan **milik Anda sendiri**.
