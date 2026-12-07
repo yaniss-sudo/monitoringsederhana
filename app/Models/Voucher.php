@@ -9,6 +9,7 @@ class Voucher extends Model
 {
     protected $fillable = [
         'code',
+        'external_ref',
         'duration_minutes',
         'mac_address',
         'node_id',
