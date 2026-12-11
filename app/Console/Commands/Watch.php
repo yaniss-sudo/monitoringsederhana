@@ -31,7 +31,7 @@ class Watch extends Command
 
     private function tick(): void
     {
-        $limit = (int) config('wids.node_offline_after', 15);
+        $limit = (int) config('wids.node_offline_after', 30);
 
         Node::where('is_active', true)->whereNotNull('last_seen_at')->get()->each(function (Node $n) use ($limit) {
             $silent = $n->silentSeconds();
@@ -47,7 +47,7 @@ class Watch extends Command
                 ]);
                 $n->forceFill(['offline_notified' => true])->save();
                 $this->warn("[{$n->name}] OFFLINE");
-            } elseif ($silent <= Node::ONLINE_WINDOW && $n->offline_notified) {
+            } elseif ($silent <= Node::onlineWindow() && $n->offline_notified) {
                 SecurityLog::create([
                     'node_id'      => $n->id,
                     'category'     => 'NODE_ONLINE',

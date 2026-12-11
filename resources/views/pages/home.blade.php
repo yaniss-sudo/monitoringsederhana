@@ -55,11 +55,11 @@
         <div class="space-y-2 mt-3">
             <div class="flex items-center gap-2">
                 <div class="w-1 h-3 rounded-full bg-emerald-400"></div>
-                <span class="text-xs text-muted">{{ $onlineNodes }} Online</span>
+                <span class="text-xs text-muted"><span id="home-online-count">{{ $onlineNodes }}</span> Online</span>
             </div>
             <div class="flex items-center gap-2">
                 <div class="w-1 h-3 rounded-full bg-red-500"></div>
-                <span class="text-xs text-muted">{{ $offlineNodes }} Offline</span>
+                <span class="text-xs text-muted"><span id="home-offline-count">{{ $offlineNodes }}</span> Offline</span>
             </div>
             <div class="flex items-center gap-2">
                 <div class="w-1 h-3 rounded-full bg-purple-400"></div>
@@ -125,10 +125,10 @@
     </div>
     <div class="ax-card p-5">
         <div class="ax-stat-badge">Node Aktif</div>
-        <div class="ax-stat-value mt-1">{{ $activePct }}%</div>
-        <div class="ax-stat-foot">{{ $onlineNodes }} dari {{ $totalNodes }} node mengirim data</div>
+        <div class="ax-stat-value mt-1" id="home-active-pct">{{ $activePct }}%</div>
+        <div class="ax-stat-foot"><span id="home-online-count2">{{ $onlineNodes }}</span> dari {{ $totalNodes }} node mengirim data</div>
         <div class="mt-3 h-1.5 w-full bg-[#1a1a2e] rounded-full overflow-hidden">
-            <div class="h-full bg-gradient-to-r from-emerald-400 to-teal-500" style="width:{{ $activePct }}%"></div>
+            <div id="home-active-bar" class="h-full bg-gradient-to-r from-emerald-400 to-teal-500" style="width:{{ $activePct }}%"></div>
         </div>
     </div>
     <div class="ax-card p-5">
@@ -165,13 +165,13 @@
                         <div class="text-xs text-muted">{{ $n['location'] ?: 'Lokasi belum diisi' }}</div>
                     </td>
                     <td>
-                        <span class="ax-badge {{ !$n['active'] ? 'ax-badge-mute' : ($n['online'] ? 'ax-badge-ok' : 'ax-badge-crit') }} text-xs">
+                        <span data-node-badge="{{ $n['id'] }}" class="ax-badge {{ !$n['active'] ? 'ax-badge-mute' : ($n['online'] ? 'ax-badge-ok' : 'ax-badge-crit') }} text-xs">
                             {{ !$n['active'] ? 'Nonaktif' : ($n['online'] ? 'Online' : 'Offline') }}
                         </span>
                     </td>
                     <td class="text-right mono text-xs">{{ $n['rtt'] ? $n['rtt'] . ' ms' : '–' }}</td>
                     <td class="text-right mono text-xs">{{ $n['loss'] !== null ? number_format($n['loss'], 1) . '%' : '–' }}</td>
-                    <td class="text-right mono text-xs">{{ $n['seen'] ?: 'Belum ada' }}</td>
+                    <td data-node-seen="{{ $n['id'] }}" class="text-right mono text-xs">{{ $n['seen'] ?: 'Belum ada' }}</td>
                     <td class="text-right mono text-xs {{ $n['critical'] ? 'text-red-400' : 'text-muted' }}">{{ $n['open'] }}</td>
                 </tr>
             @empty
@@ -182,3 +182,40 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    // Status node di Home dirender server sekali saat dimuat; polling ini menjaganya tetap hidup
+    // dari /api/nodes/overview (sumber status yang sama dengan sidebar dan halaman Monitoring).
+    const $ = id => document.getElementById(id);
+    async function refreshNodeStatus() {
+        try {
+            const res = await fetch('/api/nodes/overview', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+            if (!res.ok) return;
+            const list = await res.json();
+            if (!Array.isArray(list)) return;
+            let online = 0;
+            list.forEach(n => {
+                const live = n.active && n.online;
+                if (live) online++;
+                const badge = document.querySelector('[data-node-badge="' + n.id + '"]');
+                if (badge) {
+                    badge.className = 'ax-badge ' + (!n.active ? 'ax-badge-mute' : (live ? 'ax-badge-ok' : 'ax-badge-crit')) + ' text-xs';
+                    badge.textContent = !n.active ? 'Nonaktif' : (live ? 'Online' : 'Offline');
+                }
+                const seen = document.querySelector('[data-node-seen="' + n.id + '"]');
+                if (seen && n.last_seen_text) seen.textContent = n.last_seen_text;
+            });
+            const total = list.length, pct = total ? Math.round(online * 100 / total) : 0;
+            if ($('home-online-count')) $('home-online-count').textContent = online;
+            if ($('home-offline-count')) $('home-offline-count').textContent = total - online;
+            if ($('home-online-count2')) $('home-online-count2').textContent = online;
+            if ($('home-active-pct')) $('home-active-pct').textContent = pct + '%';
+            if ($('home-active-bar')) $('home-active-bar').style.width = pct + '%';
+        } catch (e) { /* coba lagi pada putaran berikutnya */ }
+    }
+    refreshNodeStatus(); setInterval(refreshNodeStatus, 4000);
+})();
+</script>
+@endpush

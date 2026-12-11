@@ -214,6 +214,7 @@
                                 'Alat' => [
                                     ['search.index', 'search.*', 'Target AP', 'M20 20l-3.5-3.5M11 4a7 7 0 100 14 7 7 0 000-14z'],
                                     ['speed.index', 'speed.*', 'Test Speed', 'M12 4a8 8 0 00-8 8h2a6 6 0 0112 0h2a8 8 0 00-8-8zm0 8l4-4'],
+                                    ['qr.generator', 'qr.generator', 'QR Code Generator', 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM19 14h2v2h-2zM19 19h2v2h-2z'],
                                 ],
                             ];
                         @endphp

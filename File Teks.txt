@@ -1,0 +1,7 @@
+sudo firewall-cmd --zone=$(sudo firewall-cmd --get-zone-of-interface=wlan0) --add-port=8000/tcp
+
+php artisan tinker --execute="App\Models\Node::query()->update(['access_mode'=>'allowlist']);"
+
+sed -i '/^SESSION_COOKIE=/d' .env && echo 'SESSION_COOKIE=monitoringsederhanalink_session' >> .env && php artisan optimize:clear
+
+sudo firewall-cmd --zone=nm-shared --add-port=3000/tcp --permanent && sudo firewall-cmd --reload

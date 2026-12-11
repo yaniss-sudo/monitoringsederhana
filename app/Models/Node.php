@@ -6,8 +6,11 @@ use Illuminate\Database\Eloquent\Model;
 
 class Node extends Model
 {
-    /** Node dianggap online bila mengirim data dalam rentang detik ini. */
-    public const ONLINE_WINDOW = 8;
+    /** Batas detik sejak data terakhir agar node dianggap online (config wids.node_online_window). */
+    public static function onlineWindow(): int
+    {
+        return max(5, (int) config('wids.node_online_window', 20));
+    }
 
     protected $fillable = ['name', 'location', 'is_active', 'access_mode', 'max_clients'];
 
@@ -75,6 +78,6 @@ class Node extends Model
     {
         $s = $this->silentSeconds();
 
-        return $this->is_active && $s !== null && $s <= self::ONLINE_WINDOW;
+        return $this->is_active && $s !== null && $s <= self::onlineWindow();
     }
 }

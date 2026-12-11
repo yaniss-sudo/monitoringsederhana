@@ -1,11 +1,12 @@
 /*
- * ESP32 Router + WIDS + External Captive Portal (Laravel) + Fallback Portal
+ * ESP32 Router + WIDS + Captive Portal Voucher (via Cloudflare Tunnel HTTPS)
  *
  *   HP (hotspot) --Wi-Fi--> [ESP32: STA + SoftAP + NAT + Walled Garden] --Wi-Fi--> Klien
  *                                      |
- *                                      +--HTTP--> Laravel (Portal Login, Kebijakan, WIDS)
+ *                                      +--HTTPS (Cloudflare Tunnel)--> Laravel (Kebijakan, Voucher, WIDS)
  */
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
 #include <WebServer.h>
@@ -39,12 +40,9 @@ const char* AP_PASS = "";
 const uint8_t AP_HW_MAX_CLIENTS = 8;
 const bool AP_HIDDEN = false;
 
-// Server Laravel (Walled Garden: diizinkan diakses sebelum login voucher)
-const IPAddress LARAVEL_IP(10, 219, 30, 146);
-const uint16_t  LARAVEL_PORT     = 8000;
-const char*     API_BASE         = "http://10.219.30.146:8000/api";
-const char*     PORTAL_LOGIN_URL = "http://10.219.30.146:8000/hotspot/login";
-const char*     NODE_TOKEN       = "wids_5fec225173ceb5b0014509e64549d4869aae6a70adb3407b";
+// Server Laravel via Cloudflare Tunnel (Port 8000)
+const char* API_BASE   = "https://student-aqua-avon-dish.trycloudflare.com/api";
+const char* NODE_TOKEN = "wids_46cbad9aec0f41bb44657687f648ac49a6b9ceccc214e1dd";
 
 const bool DENY_ALL_WITHOUT_POLICY = false;
 // ========================================================
@@ -130,7 +128,7 @@ String macStrV(volatile uint8_t* m, bool valid) {
   return macStr(t);
 }
 
-// Tambahkan MAC ke allow_list RAM segera setelah verifikasi fallback berhasil
+// Tambahkan MAC ke allow_list RAM segera setelah verifikasi voucher berhasil
 void grantTemporaryAllow(const uint8_t* mac) {
   portENTER_CRITICAL(&pol_mux);
   bool exists = false;
@@ -217,10 +215,12 @@ bool apply_policy(const String& body) {
 String apiUrl(const char* path) { return String(API_BASE) + path; }
 
 void fetch_policy() {
+  WiFiClientSecure client;
+  client.setInsecure();
   HTTPClient http;
-  http.begin(apiUrl("/node/policy"));
+  http.begin(client, apiUrl("/node/policy"));
   http.addHeader("Authorization", String("Bearer ") + NODE_TOKEN);
-  http.setTimeout(3000);
+  http.setTimeout(5000);
   int code = http.GET();
   if (code != 200) {
     if (code == 401) Serial.println("[POLICY] Token ditolak (401)");
@@ -368,7 +368,7 @@ err_t captive_ap_input(struct pbuf *p, struct netif *inp) {
     return orig_ap_input(p, inp);
   }
 
-  // 3. Client BELUM login -> terapkan Walled Garden & tangkap semua jenis DNS
+  // 3. Client BELUM login -> hanya izinkan portal lokal ESP32 & tangkap semua DNS
   if (ethhdr->type != lwip_htons(ETHTYPE_IP) || p->len < sizeof(struct eth_hdr) + sizeof(struct ip_hdr)) {
     return ERR_ABRT;
   }
@@ -378,7 +378,6 @@ err_t captive_ap_input(struct pbuf *p, struct netif *inp) {
   uint8_t proto = IPH_PROTO(iphdr);
   uint32_t dst_ip = iphdr->dest.addr;
   uint32_t ap_ip = (uint32_t)IPAddress(192, 168, 50, 1);
-  uint32_t srv_ip = (uint32_t)LARAVEL_IP;
 
   // Izinkan trafik lokal ke ESP32 (DNS port 53, HTTP portal port 80, ICMP)
   if (dst_ip == ap_ip) {
@@ -389,14 +388,6 @@ err_t captive_ap_input(struct pbuf *p, struct netif *inp) {
   if (dst_ip == 0xFFFFFFFF && proto == IP_PROTO_UDP && p->len >= sizeof(struct eth_hdr) + ip_hlen + sizeof(struct udp_hdr)) {
     struct udp_hdr *udphdr = (struct udp_hdr *)((uint8_t *)iphdr + ip_hlen);
     if (lwip_ntohs(udphdr->dest) == 67) {
-      return orig_ap_input(p, inp);
-    }
-  }
-
-  // Walled Garden: izinkan akses TCP ke server Laravel (halaman login voucher)
-  if (dst_ip == srv_ip && proto == IP_PROTO_TCP && p->len >= sizeof(struct eth_hdr) + ip_hlen + sizeof(struct tcp_hdr)) {
-    struct tcp_hdr *tcphdr = (struct tcp_hdr *)((uint8_t *)iphdr + ip_hlen);
-    if (lwip_ntohs(tcphdr->dest) == LARAVEL_PORT) {
       return orig_ap_input(p, inp);
     }
   }
@@ -413,7 +404,7 @@ err_t captive_ap_input(struct pbuf *p, struct netif *inp) {
     }
   }
 
-  // Blokir internet lainnya (termasuk DNS Pribadi / DoT port 853 & HTTPS port 443)
+  // Blokir seluruh internet sebelum voucher divalidasi (termasuk DoT port 853 & HTTPS port 443)
   return ERR_ABRT;
 }
 
@@ -466,7 +457,7 @@ void apply_dns_and_nat() {
 #endif
 }
 
-// ===================== CAPTIVE PORTAL (DNS PROXY + REDIRECT LARAVEL + FALLBACK) =====================
+// ===================== CAPTIVE PORTAL (DNS PROXY + PORTAL VOUCHER LOKAL) =====================
 WiFiUDP dnsUdp;
 WiFiUDP upstreamDnsUdp;
 WebServer portalServer(80);
@@ -587,10 +578,40 @@ void handle_dns() {
   }
 }
 
+// Halaman login voucher lokal di ESP32 (memvalidasi ke Laravel lewat Cloudflare Tunnel)
+void handlePortalPage(const String& errMsg = "") {
+  uint8_t cMac[6];
+  bool found = getMacByIp(portalServer.client().remoteIP(), cMac);
+  String macText = found ? macStr(cMac) : "-";
+
+  String html = "<!DOCTYPE html><html lang='id'><head><meta charset='UTF-8'>"
+                "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                "<title>AXEN Hotspot — " + String(AP_SSID) + "</title>"
+                "<style>body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px;box-sizing:border-box}"
+                ".card{width:100%;max-width:360px;padding:28px 24px;border-radius:16px;background:#1e293b;border:1px solid #334155;box-shadow:0 10px 25px rgba(0,0,0,.35);text-align:center}"
+                "h2{margin:0 0 6px;font-size:20px;letter-spacing:-.3px}"
+                "input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:18px;font-weight:700;text-transform:uppercase;letter-spacing:3px;text-align:center;margin:14px 0}"
+                "input:focus{outline:none;border-color:#38bdf8}"
+                "button{width:100%;padding:12px;border:none;border-radius:10px;background:#38bdf8;color:#0f172a;font-size:15px;font-weight:700;cursor:pointer}"
+                "button:active{opacity:.9}"
+                ".err{padding:10px;border-radius:8px;background:rgba(244,63,94,.15);border:1px solid #f43f5e;color:#fda4af;font-size:13px;margin:12px 0}"
+                ".meta{margin-top:18px;padding-top:14px;border-top:1px solid #334155;font-size:12px;color:#94a3b8;line-height:1.6}</style></head><body>"
+                "<div class='card'><h2>AXEN Hotspot</h2>"
+                "<p style='color:#94a3b8;font-size:13px;margin:0 0 8px'>Masukkan kode voucher untuk terhubung ke internet melalui <b>" + String(AP_SSID) + "</b>.</p>";
+  if (errMsg.length()) html += "<div class='err'>" + errMsg + "</div>";
+  html += "<form method='POST' action='/login'>"
+          "<input type='text' name='code' placeholder='KODE VOUCHER' maxlength='16' required autocomplete='off'>"
+          "<button type='submit'>Hubungkan Internet</button></form>"
+          "<div class='meta'>MAC Perangkat: <b style='color:#e2e8f0'>" + macText + "</b><br>"
+          "Belum punya voucher? Hubungi Admin WA <b>0812-6398-2237</b></div></div></body></html>";
+
+  portalServer.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+  portalServer.send(200, "text/html", html);
+}
+
 void handleCaptiveRedirect() {
   uint8_t cMac[6];
   bool found = getMacByIp(portalServer.client().remoteIP(), cMac);
-  String macText = found ? macStr(cMac) : "";
 
   if (found && isAuthorized(cMac)) {
     String uri = portalServer.uri();
@@ -604,54 +625,13 @@ void handleCaptiveRedirect() {
     }
   }
 
-  String targetUrl = String(PORTAL_LOGIN_URL) + "?mac=" + macText;
-  Serial.println("[PORTAL] Redirect " + macText + " (" + portalServer.uri() + ") -> " + targetUrl);
-
-  // Gabungan HTTP 302 + HTML Meta/JS Redirect + link fallback lokal bila AP Isolation aktif
-  String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'>"
-                "<meta http-equiv='refresh' content='0;url=" + targetUrl + "'>"
-                "<title>Login Hotspot</title></head>"
-                "<body style='font-family:sans-serif;background:#0f172a;color:#f8fafc;text-align:center;padding:40px;'>"
-                "<p>Mengarahkan ke halaman login voucher...</p>"
-                "<p><a href='" + targetUrl + "' style='color:#38bdf8;'>Klik di sini jika tidak otomatis berpindah</a></p>"
-                "<p style='margin-top:24px;font-size:12px;color:#94a3b8;'>Server Laravel tidak terjangkau? "
-                "<a href='/portal-fallback' style='color:#34d399;'>Gunakan Portal Cadangan ESP32</a></p>"
-                "<script>window.location.replace('" + targetUrl + "');</script>"
-                "</body></html>";
-
-  portalServer.sendHeader("Location", targetUrl, true);
-  portalServer.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-  portalServer.send(302, "text/html", html);
+  handlePortalPage();
 }
 
-// Halaman login cadangan di ESP32 (jika klien terisolasi dari laptop Laravel oleh hotspot HP)
-void handleFallbackPage(const String& errMsg = "") {
-  uint8_t cMac[6];
-  bool found = getMacByIp(portalServer.client().remoteIP(), cMac);
-  String macText = found ? macStr(cMac) : "-";
-
-  String html = "<!DOCTYPE html><html lang='id'><head><meta charset='UTF-8'>"
-                "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-                "<title>Login Hotspot — " + String(AP_SSID) + "</title>"
-                "<style>body{font-family:system-ui,sans-serif;background:#0f172a;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}"
-                ".card{width:min(92%,360px);padding:24px;border-radius:14px;background:#1e293b;border:1px solid #334155;text-align:center}"
-                "input{width:100%;box-sizing:border-box;padding:12px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:17px;font-weight:700;text-transform:uppercase;letter-spacing:2px;text-align:center;margin:12px 0}"
-                "button{width:100%;padding:12px;border:none;border-radius:8px;background:#38bdf8;color:#0f172a;font-size:15px;font-weight:700;cursor:pointer}"
-                ".err{padding:10px;border-radius:8px;background:rgba(244,63,94,.15);border:1px solid #f43f5e;color:#fda4af;font-size:13px;margin-bottom:12px}</style></head><body>"
-                "<div class='card'><h2>Login Hotspot</h2>"
-                "<p style='color:#94a3b8;font-size:13px'>Masukkan kode voucher untuk mengakses internet di <b>" + String(AP_SSID) + "</b>.</p>";
-  if (errMsg.length()) html += "<div class='err'>" + errMsg + "</div>";
-  html += "<form method='POST' action='/portal-fallback'>"
-          "<input type='text' name='code' placeholder='ABC123' maxlength='16' required autocomplete='off'>"
-          "<button type='submit'>Hubungkan Internet</button></form>"
-          "<p style='margin-top:16px;font-size:12px;color:#94a3b8'>MAC Perangkat: <b>" + macText + "</b></p></div></body></html>";
-  portalServer.send(200, "text/html", html);
-}
-
-void handleFallbackSubmit() {
+void handlePortalSubmit() {
   uint8_t cMac[6];
   if (!getMacByIp(portalServer.client().remoteIP(), cMac)) {
-    handleFallbackPage("MAC perangkat tidak terdeteksi.");
+    handlePortalPage("MAC perangkat tidak terdeteksi.");
     return;
   }
   String macText = macStr(cMac);
@@ -659,15 +639,18 @@ void handleFallbackSubmit() {
   code.trim();
   code.toUpperCase();
   if (code.length() == 0) {
-    handleFallbackPage("Masukkan kode voucher terlebih dahulu.");
+    handlePortalPage("Masukkan kode voucher terlebih dahulu.");
     return;
   }
 
+  WiFiClientSecure client;
+  client.setInsecure();
   HTTPClient http;
-  http.begin(apiUrl("/portal/verify"));
+  http.begin(client, apiUrl("/portal/verify"));
   http.addHeader("Content-Type", "application/json");
   http.addHeader("Authorization", String("Bearer ") + NODE_TOKEN);
-  http.setTimeout(3000);
+  http.setTimeout(5000);
+
   String payload = "{\"code\":\"" + code + "\",\"mac_address\":\"" + macText + "\"}";
   int httpCode = http.POST(payload);
   String resp = http.getString();
@@ -677,13 +660,15 @@ void handleFallbackSubmit() {
     grantTemporaryAllow(cMac);
     Serial.println("[PORTAL] Voucher " + code + " aktif untuk " + macText);
     String okHtml = "<!DOCTYPE html><html lang='id'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-                    "<title>Akses Dibuka</title><style>body{font-family:system-ui,sans-serif;background:#0f172a;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}"
-                    ".card{width:min(92%,360px);padding:24px;border-radius:14px;background:#1e293b;border:1px solid #334155;text-align:center}</style></head><body>"
-                    "<div class='card'><h2 style='color:#34d399'>Akses Dibuka</h2>"
-                    "<p style='color:#94a3b8;font-size:14px'>Voucher <b>" + code + "</b> aktif untuk perangkat <b>" + macText + "</b>. Silakan tutup halaman ini dan mulai berselancar.</p></div></body></html>";
+                    "<title>Akses Dibuka</title><style>body{font-family:system-ui,sans-serif;background:#0f172a;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px}"
+                    ".card{width:100%;max-width:360px;padding:28px 24px;border-radius:16px;background:#1e293b;border:1px solid #334155;text-align:center}</style></head><body>"
+                    "<div class='card'><h2 style='color:#34d399;margin-top:0'>Akses Internet Aktif</h2>"
+                    "<p style='color:#94a3b8;font-size:14px;line-height:1.5'>Voucher <b style='color:#fff'>" + code + "</b> berhasil diaktifkan untuk perangkat <b style='color:#fff'>" + macText + "</b>.<br><br>Silakan tutup halaman ini dan mulai berselancar.</p></div></body></html>";
     portalServer.send(200, "text/html", okHtml);
+  } else if (httpCode <= 0) {
+    handlePortalPage("Gagal terhubung ke server verifikasi. Coba beberapa detik lagi.");
   } else {
-    handleFallbackPage("Kode voucher tidak valid atau sudah kedaluwarsa.");
+    handlePortalPage("Kode voucher tidak valid atau sudah kedaluwarsa.");
   }
 }
 
@@ -705,13 +690,15 @@ void setup_captive_portal() {
   portalServer.on("/hotspot-detect.html", HTTP_GET, handleCaptiveRedirect);
   portalServer.on("/connecttest.txt", HTTP_GET, handleCaptiveRedirect);
   portalServer.on("/ncsi.txt", HTTP_GET, handleCaptiveRedirect);
-  portalServer.on("/portal-fallback", HTTP_GET, []() { handleFallbackPage(); });
-  portalServer.on("/portal-fallback", HTTP_POST, handleFallbackSubmit);
+  portalServer.on("/login", HTTP_GET, []() { handlePortalPage(); });
+  portalServer.on("/login", HTTP_POST, handlePortalSubmit);
+  portalServer.on("/portal-fallback", HTTP_GET, []() { handlePortalPage(); });
+  portalServer.on("/portal-fallback", HTTP_POST, handlePortalSubmit);
   portalServer.onNotFound(handleCaptiveRedirect);
   portalServer.begin();
 
   xTaskCreate(portal_task, "portal", 8192, NULL, 1, NULL);
-  Serial.println("[PORTAL] Captive Portal HTTP (80) -> Laravel Redirect & DNS (53) aktif");
+  Serial.println("[PORTAL] Captive Portal Voucher HTTP (80) & DNS (53) aktif");
 }
 
 // ===================== SNIFFER 802.11 =====================
@@ -854,7 +841,7 @@ void setup_ping_gateway() {
 
 // ===================== CEK SERVER TARGET & KEBIJAKAN =====================
 const unsigned long TARGET_REFRESH_MS = 30000;
-const unsigned long POLICY_REFRESH_MS = 2000; // Refresh tiap 2 dtk agar login voucher cepat aktif
+const unsigned long POLICY_REFRESH_MS = 3000; // Refresh tiap 3 dtk via HTTPS Tunnel
 const unsigned long CHECK_INTERVAL_MS = 5000;
 const int MAX_TARGETS = 8;
 const int MAX_RESULTS = 16;
@@ -910,10 +897,12 @@ bool check_tcp_once(const String& host, int port, int& ms) {
 }
 
 void fetch_targets() {
+  WiFiClientSecure client;
+  client.setInsecure();
   HTTPClient http;
-  http.begin(apiUrl("/node/targets"));
+  http.begin(client, apiUrl("/node/targets"));
   http.addHeader("Authorization", String("Bearer ") + NODE_TOKEN);
-  http.setTimeout(3000);
+  http.setTimeout(5000);
   if (http.GET() != 200) { http.end(); return; }
   String body = http.getString();
   http.end();
@@ -1029,12 +1018,14 @@ void report_clients() {
   if (has_auth_mac && auth_pps > 0) payload += ",\"auth_mac\":\"" + macStrV(auth_mac, true) + "\"";
   payload += "}";
 
+  WiFiClientSecure client;
+  client.setInsecure();
   HTTPClient http;
-  http.begin(apiUrl("/node/clients"));
+  http.begin(client, apiUrl("/node/clients"));
   http.addHeader("Content-Type", "application/json");
   http.addHeader("Authorization", String("Bearer ") + NODE_TOKEN);
   http.addHeader("Connection", "close");
-  http.setTimeout(1500);
+  http.setTimeout(4000);
   int code = http.POST(payload);
   if (code == 401) Serial.println("[CLIENTS] Token ditolak (401)");
   else if (code == 422) Serial.println("[CLIENTS] Validasi ditolak (422)");
@@ -1080,7 +1071,7 @@ void setup() {
   if (WiFi.status() == WL_CONNECTED) setup_ping_gateway();
 
   xTaskCreate(enforce_task, "enforce", 4096, NULL, 2, &enforce_handle);
-  xTaskCreate(check_task, "check", 10240, NULL, 1, NULL);
+  xTaskCreate(check_task, "check", 12288, NULL, 1, NULL);
 }
 
 // ===================== LOOP =====================
@@ -1105,7 +1096,7 @@ void loop() {
     if (WiFi.BSSID() != nullptr) { memcpy(ap_bssid, WiFi.BSSID(), 6); ap_bssid_locked = true; }
     apply_dns_and_nat();
   }
-  if (WiFi.status() == WL_CONNECTED && millis() - last_report >= 2000) {
+  if (WiFi.status() == WL_CONNECTED && millis() - last_report >= 3000) {
     last_report = millis();
     report_clients();
   }
@@ -1125,8 +1116,8 @@ void loop() {
     }
   }
 
-  // --- Kirim metrik utama tiap 500 ms ---
-  if (millis() - last_send >= 500) {
+  // --- Kirim metrik utama tiap 1500 ms (aman untuk TLS HTTPS Cloudflare Tunnel) ---
+  if (millis() - last_send >= 1500) {
     unsigned long dt = millis() - last_send;
     float sec = dt / 1000.0f;
 
@@ -1152,12 +1143,14 @@ void loop() {
     bool detected = (current_motion > threshold);
 
     if (WiFi.status() == WL_CONNECTED) {
+      WiFiClientSecure client;
+      client.setInsecure();
       HTTPClient http;
-      http.begin(apiUrl("/wifi-sensing"));
+      http.begin(client, apiUrl("/wifi-sensing"));
       http.addHeader("Content-Type", "application/json");
       http.addHeader("Authorization", String("Bearer ") + NODE_TOKEN);
       http.addHeader("Connection", "close");
-      http.setTimeout(500);
+      http.setTimeout(3000);
 
       String payload = "{\"wave\":" + String(current_motion, 2) +
                        ",\"threshold\":" + String(threshold, 2) +

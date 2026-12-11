@@ -5,8 +5,15 @@ return [
     // digabung menjadi satu insiden terkorelasi.
     'correlation_window' => (int) env('WIDS_CORRELATION_WINDOW', 30),
 
-    // Node dianggap offline bila senyap lebih dari ini (detik). Dipakai oleh `php artisan wids:watch`.
-    'node_offline_after' => (int) env('WIDS_NODE_OFFLINE_AFTER', 15),
+    // Node tampil ONLINE di dasbor bila terakhir mengirim data dalam rentang ini (detik).
+    // ESP32 mengirim tiap 500 ms, tetapi loop-nya bisa tertahan (kalibrasi 5 dtk saat boot,
+    // laporan klien, reconnect WiFi, server dev single-thread), jadi 8 dtk terlalu rapat.
+    'node_online_window' => (int) env('WIDS_NODE_ONLINE_WINDOW', 20),
+
+    // Insiden NODE_OFFLINE / notifikasi Telegram dikirim bila senyap lebih dari ini (detik).
+    // Harus lebih besar dari node_online_window supaya dasbor berubah dulu sebelum alarm.
+    // Dipakai oleh `php artisan wids:watch`.
+    'node_offline_after' => (int) env('WIDS_NODE_OFFLINE_AFTER', 30),
 
     // Server dinyatakan DOWN setelah gagal berturut-turut sebanyak ini.
     'server_fail_threshold' => (int) env('WIDS_SERVER_FAIL_THRESHOLD', 2),

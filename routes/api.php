@@ -370,9 +370,11 @@ Route::middleware(['web', 'auth'])->group(function () {
         $nid  = $node?->id;
 
         $latestRecord = $nid ? WifiWave::forNode($nid)->latest('id')->first() : null;
-        $silent = $latestRecord ? max(0, now()->timestamp - $latestRecord->created_at->timestamp) : null;
+        // Sumber kebenaran status online sama dengan /wifi-sensing/health dan /nodes/overview:
+        // last_seen_at milik node, bukan umur record gelombang terakhir.
+        $silent = $node?->silentSeconds();
 
-        if (!$latestRecord || $silent > Node::ONLINE_WINDOW) {
+        if (!$latestRecord || !$node || !$node->isOnline()) {
             return response()->json([
                 'online'         => false,
                 'latest'         => null,
