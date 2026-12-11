@@ -542,5 +542,5 @@ Yang perlu Anda lakukan sebelum demo atau penggunaan nyata:
 
 
 Sebelum menggunakan, Terlebih dahulu lakukan instalasi Projec berikut :
-1. https://github.com/yaniss-sudo/monitoringsederhana
+1. https://github.com/yaniss-sudo/PaymentsMonitoringSederhana
 2. https://github.com/yaniss-sudo/monitoringsederhanaLink
