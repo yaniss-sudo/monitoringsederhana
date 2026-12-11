@@ -539,3 +539,8 @@ Yang perlu Anda lakukan sebelum demo atau penggunaan nyata:
 - Deteksi berbasis sniffer 802.11 pada ESP32 terbatas pada satu kanal pada satu waktu.
 - Kode voucher 6 karakter cocok untuk penggunaan skala kecil/demo; untuk penggunaan luas, tambahkan pembatasan percobaan pada portal (`/hotspot/login`) dan perpanjang kode.
 - Proyek ini ditujukan untuk memantau dan mengamankan jaringan **milik sendiri**.
+
+
+Sebelum menggunakan, Terlebih dahulu lakukan instalasi Projec berikut :
+1. https://github.com/yaniss-sudo/monitoringsederhana
+2. https://github.com/yaniss-sudo/monitoringsederhanaLink
