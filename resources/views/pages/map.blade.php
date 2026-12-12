@@ -2,141 +2,110 @@
 
 @section('title', 'Denah')
 
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/oversee-map.css') }}">
+@endpush
+
 @section('content')
 @php $admin = auth()->user()?->isAdmin(); @endphp
-<div class="ax-card p-4">
-    <h1 class="page-title">Denah lokasi node</h1>
-    <p class="text-xs text-[#9ca3af] mt-1">Posisi tiap node di denah gedung. Warna penanda: hijau = normal, merah = offline / server DOWN / insiden terbuka, merah berkedip = node ikut insiden terkorelasi yang masih terbuka, abu = nonaktif.
-        @if($admin) Admin dapat menggeser penanda dengan drag; posisi tersimpan otomatis. @endif</p>
-</div>
 
-@if($admin)
-<div class="ax-card p-4 flex flex-wrap items-end gap-3">
-    <form method="POST" action="{{ route('map.upload') }}" enctype="multipart/form-data" class="flex flex-wrap items-end gap-3">
-        @csrf
-        <div>
-            <label for="denah" class="label block mb-1">Gambar denah (PNG / JPG / WebP, maks 4 MB)</label>
-            <input id="denah" type="file" name="denah" accept="image/png,image/jpeg,image/webp" required class="ax-card-2 px-3 py-2 text-xs">
-        </div>
-        <button class="ax-btn">Unggah</button>
-    </form>
-    @if($imageUrl)
-    <form method="POST" action="{{ route('map.image.destroy') }}" onsubmit="return confirm('Hapus gambar denah?')">@csrf @method('DELETE')
-        <button class="ax-btn ax-btn-danger">Hapus gambar</button></form>
-    @endif
-</div>
-@endif
+<div id="map-root"
+     data-admin="{{ $admin ? '1' : '0' }}"
+     data-pos-base-url="{{ url('/nodes') }}"
+     data-status-url="{{ url('/api/map/status') }}"
+     class="space-y-4">
 
-<div id="corr-banner" class="ax-card border-l-4 border-l-red-700 px-4 py-3 text-sm text-red-400" hidden></div>
+    <div class="ax-card p-4">
+        <h1 class="page-title">Denah lokasi node</h1>
+        <p class="text-xs text-[#9ca3af] mt-1">
+            Posisi tiap node di denah gedung. Warna penanda: hijau = normal, merah = offline / server DOWN / insiden terbuka, merah berkedip = node ikut insiden terkorelasi yang masih terbuka, abu = nonaktif.
+            @if($admin) Admin dapat menggeser penanda dengan drag; posisi tersimpan otomatis. @endif
+        </p>
+    </div>
 
-<div class="ax-card p-4">
-    <div id="plan" class="relative w-full ax-card-2 overflow-hidden select-none" style="touch-action:none; {{ $imageUrl ? '' : 'aspect-ratio:16/9;' }}">
+    @if($admin)
+    <div class="ax-card p-4 flex flex-wrap items-end gap-3">
+        <form method="POST" action="{{ route('map.upload') }}" enctype="multipart/form-data" class="flex flex-wrap items-end gap-3">
+            @csrf
+            <div>
+                <label for="denah" class="label block mb-1">Gambar denah (PNG / JPG / WebP, maks 4 MB)</label>
+                <input id="denah" type="file" name="denah" accept="image/png,image/jpeg,image/webp" required class="ax-card-2 px-3 py-2 text-xs">
+            </div>
+            <button class="ax-btn">Unggah</button>
+        </form>
         @if($imageUrl)
-            <img id="plan-img" src="{{ $imageUrl }}" alt="Denah gedung" class="block w-full h-auto pointer-events-none" draggable="false">
-        @else
-            <div class="absolute inset-0 flex items-center justify-center ax-label !text-sm text-center p-4">Belum ada gambar denah. {{ $admin ? 'Unggah gambar di atas.' : 'Minta admin mengunggahnya.' }}</div>
+        <form method="POST" action="{{ route('map.image.destroy') }}" onsubmit="return confirm('Hapus gambar denah?')">
+            @csrf
+            @method('DELETE')
+            <button class="ax-btn ax-btn-danger">Hapus gambar</button>
+        </form>
         @endif
     </div>
-    <div class="flex flex-wrap gap-4 mt-3 text-xs">
-        <span><i class="inline-block w-3 h-3 rounded-full align-middle" style="background:#15803D"></i> Normal</span>
-        <span><i class="inline-block w-3 h-3 rounded-full align-middle" style="background:#B91C1C"></i> Masalah (offline / server DOWN / insiden)</span>
-        <span><i class="inline-block w-3 h-3 rounded-full align-middle" style="background:#71717A"></i> Nonaktif</span>
-    </div>
-</div>
+    @endif
 
-@if($admin)
-<div class="ax-card p-4">
-    <p class="label mb-2">Node belum ditempatkan di denah muncul di pojok kiri atas; geser ke posisi sebenarnya.</p>
+    <div id="corr-banner" class="ax-card border-l-4 border-l-red-700 px-4 py-3 text-sm text-red-400" hidden></div>
+
+    <div class="ax-card p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-[#1f1f2e]">
+            <div>
+                <h2 class="text-sm font-semibold text-white">Peta Gedung &amp; Visualisasi 3D</h2>
+                <p class="label mt-0.5">Geser pin di panel 2D untuk mengatur koordinat; panel 3D otomatis menyinkronkan posisi secara langsung.</p>
+            </div>
+            <div class="flex items-center gap-1.5" role="group" aria-label="Mode tampilan denah">
+                <button type="button" data-map-view="split" class="ax-map3d-btn is-active">Split 2D + 3D</button>
+                <button type="button" data-map-view="3d" class="ax-map3d-btn">3D Saja</button>
+                <button type="button" data-map-view="2d" class="ax-map3d-btn">2D Saja</button>
+            </div>
+        </div>
+
+        <div id="map-views-grid" class="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
+            <!-- Panel Denah 3D -->
+            <div id="map-col-3d">
+                <div class="text-xs font-semibold text-[#9ca3af] mb-2">Tampilan Denah 3D</div>
+                <div id="map-3d-stage" class="ax-map3d-stage" data-image-url="{{ $imageUrl ?? '' }}">
+                    <div class="ax-map3d-controls">
+                        <button type="button" id="map3d-btn-top" class="ax-map3d-btn">Tampak Atas</button>
+                        <button type="button" id="map3d-btn-reset" class="ax-map3d-btn">Reset Sudut</button>
+                    </div>
+                    <div id="map3d-hud" class="ax-map3d-hud is-hidden" aria-live="polite">
+                        <div class="flex items-center justify-between gap-3">
+                            <span id="map3d-hud-name" class="text-xs font-bold text-white">–</span>
+                            <span id="map3d-hud-status" class="text-[11px] font-bold">–</span>
+                        </div>
+                        <div id="map3d-hud-meta" class="mono text-[11px] text-muted mt-1">–</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel Denah 2D (Editor Drag Pin) -->
+            <div id="map-col-2d">
+                <div class="text-xs font-semibold text-[#9ca3af] mb-2">Editor Posisi 2D {{ $admin ? '(Drag Pin)' : '' }}</div>
+                <div id="plan" class="ax-plan-stage relative w-full ax-card-2 overflow-hidden select-none {{ $imageUrl ? '' : 'is-empty' }}">
+                    @if($imageUrl)
+                        <img id="plan-img" src="{{ $imageUrl }}" alt="Denah gedung" class="block w-full h-auto pointer-events-none" draggable="false">
+                    @else
+                        <div class="absolute inset-0 flex items-center justify-center ax-label !text-sm text-center p-4">Belum ada gambar denah. {{ $admin ? 'Unggah gambar di atas.' : 'Minta admin mengunggahnya.' }}</div>
+                    @endif
+                </div>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap gap-4 mt-3 text-xs">
+            <span><i class="ax-legend-dot ax-legend-ok"></i> Normal</span>
+            <span><i class="ax-legend-dot ax-legend-crit"></i> Masalah (offline / server DOWN / insiden)</span>
+            <span><i class="ax-legend-dot ax-legend-mute"></i> Nonaktif</span>
+        </div>
+    </div>
+
+    @if($admin)
+    <div class="ax-card p-4">
+        <p class="label mb-0">Node belum ditempatkan di denah muncul di pojok kiri atas; geser ke posisi sebenarnya.</p>
+    </div>
+    @endif
 </div>
-@endif
 @endsection
 
 @push('scripts')
-<style>
-    .pin { position:absolute; transform:translate(-50%,-50%); display:flex; flex-direction:column; align-items:center; gap:2px; }
-    .pin-dot { width:22px; height:22px; border-radius:9999px; border:3px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.5); }
-    .pin-label { background:rgba(24,24,27,.88); color:#fff; font-size:11px; font-weight:600; padding:1px 6px; white-space:nowrap; }
-    .pin-sub { font-size:10px; color:#fff; background:rgba(24,24,27,.7); padding:0 5px; white-space:nowrap; }
-    .pin.admin { cursor:grab; touch-action:none; } .pin.drag { cursor:grabbing; z-index:5; }
-    @keyframes pinpulse { 0%,100%{ box-shadow:0 0 0 0 rgba(185,28,28,.7);} 50%{ box-shadow:0 0 0 10px rgba(185,28,28,0);} }
-    .pin-dot.pulse { animation:pinpulse 1s infinite; }
-    @media (prefers-reduced-motion: reduce) { .pin-dot.pulse { animation:none; } }
-</style>
-<script>
-(function () {
-    const ADMIN = @json((bool) $admin);
-    const plan = document.getElementById('plan');
-    const banner = document.getElementById('corr-banner');
-    const CSRF = document.querySelector('meta[name="csrf-token"]')?.content || '';
-    const POS_URL = id => @json(url('/nodes')) + '/' + id + '/position';
-    const pins = {};
-    let dragging = false;
-
-    function color(n, corr) {
-        if (!n.active) return '#71717A';
-        if (!n.online || n.servers_down > 0 || n.open > 0 || corr) return '#B91C1C';
-        return '#15803D';
-    }
-
-    function ensurePin(n) {
-        if (pins[n.id]) return pins[n.id];
-        const el = document.createElement('div');
-        el.className = 'pin' + (ADMIN ? ' admin' : '');
-        const dot = document.createElement('div'); dot.className = 'pin-dot';
-        const label = document.createElement('div'); label.className = 'pin-label'; label.textContent = n.name;
-        const sub = document.createElement('div'); sub.className = 'pin-sub';
-        el.append(dot, label, sub);
-        plan.appendChild(el);
-        if (ADMIN) attachDrag(el, n.id);
-        return pins[n.id] = { el, dot, sub };
-    }
-
-    function attachDrag(el, id) {
-        el.addEventListener('pointerdown', e => {
-            dragging = true; el.classList.add('drag'); el.setPointerCapture(e.pointerId); e.preventDefault();
-        });
-        el.addEventListener('pointermove', e => {
-            if (!dragging || !el.classList.contains('drag')) return;
-            const r = plan.getBoundingClientRect();
-            const x = Math.min(100, Math.max(0, (e.clientX - r.left) / r.width * 100));
-            const y = Math.min(100, Math.max(0, (e.clientY - r.top) / r.height * 100));
-            el.style.left = x + '%'; el.style.top = y + '%'; el.dataset.x = x; el.dataset.y = y;
-        });
-        el.addEventListener('pointerup', async () => {
-            dragging = false; el.classList.remove('drag');
-            if (el.dataset.x === undefined) return;
-            try {
-                await fetch(POS_URL(id), {
-                    method: 'POST', credentials: 'same-origin',
-                    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': CSRF },
-                    body: JSON.stringify({ x: Number(el.dataset.x), y: Number(el.dataset.y) }),
-                });
-            } catch (e) {}
-        });
-    }
-
-    async function tick() {
-        if (dragging) return;
-        try {
-            const r = await fetch(@json(url('/api/map/status')), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-            if (!r.ok) return;
-            const d = await r.json();
-            const corr = new Set(d.correlated_nodes || []);
-            d.nodes.forEach(n => {
-                const p = ensurePin(n);
-                p.el.style.left = (n.x ?? 4) + '%';
-                p.el.style.top = (n.y ?? 6) + '%';
-                p.dot.style.background = color(n, corr.has(n.id));
-                p.dot.classList.toggle('pulse', n.active && corr.has(n.id));
-                p.sub.textContent = n.servers_total ? 'Server ' + n.servers_up + '/' + n.servers_total + ' UP' : (n.online ? 'Online' : 'Offline');
-            });
-            if (d.correlated_open > 0) {
-                banner.hidden = false;
-                banner.textContent = d.correlated_open + ' insiden terkorelasi terbuka — kejadian serupa di beberapa node sekaligus. Lihat menu Incidents.';
-            } else banner.hidden = true;
-        } catch (e) {}
-    }
-    tick(); setInterval(tick, 2000);
-})();
-</script>
+    <script src="{{ asset('js/oversee-map.js') }}" defer></script>
+    <script type="module" src="{{ asset('js/oversee-map-3d.js') }}"></script>
 @endpush

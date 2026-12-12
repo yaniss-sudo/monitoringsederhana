@@ -1,0 +1,157 @@
+/* Area denah 2D & pin interaktif */
+.ax-plan-stage {
+    touch-action: none;
+}
+
+.ax-plan-stage.is-empty {
+    aspect-ratio: 16 / 9;
+    min-height: 280px;
+}
+
+.pin {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    z-index: 2;
+}
+
+.pin-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 9999px;
+    border: 3px solid #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .5);
+    transition: background-color .2s ease;
+}
+
+.pin-label {
+    background: rgba(24, 24, 27, .88);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 4px;
+    white-space: nowrap;
+}
+
+.pin-sub {
+    font-size: 10px;
+    color: #fff;
+    background: rgba(24, 24, 27, .7);
+    padding: 0 5px;
+    border-radius: 3px;
+    white-space: nowrap;
+}
+
+.pin.admin {
+    cursor: grab;
+    touch-action: none;
+}
+
+.pin.drag {
+    cursor: grabbing;
+    z-index: 5;
+}
+
+@keyframes pinpulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(185, 28, 28, .7); }
+    50%      { box-shadow: 0 0 0 10px rgba(185, 28, 28, 0); }
+}
+
+.pin-dot.pulse {
+    animation: pinpulse 1s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pin-dot.pulse { animation: none; }
+}
+
+/* Titik legenda warna */
+.ax-legend-dot {
+    display: inline-block;
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 9999px;
+    vertical-align: middle;
+}
+.ax-legend-ok   { background: #15803D; }
+.ax-legend-crit { background: #B91C1C; }
+.ax-legend-mute { background: #71717A; }
+
+/* Viewport Denah 3D */
+.ax-map3d-stage {
+    position: relative;
+    width: 100%;
+    height: 360px;
+    background: radial-gradient(circle at 50% 45%, rgba(139, 92, 246, 0.08) 0%, #09090f 76%);
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    overflow: hidden;
+    user-select: none;
+}
+
+@media (min-width: 1024px) {
+    .ax-map3d-stage {
+        height: 420px;
+    }
+}
+
+.ax-map3d-stage canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    outline: none;
+}
+
+.ax-map3d-controls {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 10;
+    display: flex;
+    gap: 6px;
+}
+
+.ax-map3d-btn {
+    background: rgba(17, 17, 26, 0.84);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    transition: all .18s ease;
+}
+
+.ax-map3d-btn:hover,
+.ax-map3d-btn.is-active {
+    color: var(--ink);
+    border-color: rgba(139, 92, 246, 0.45);
+    background: rgba(139, 92, 246, 0.16);
+}
+
+.ax-map3d-hud {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    z-index: 10;
+    pointer-events: none;
+    background: rgba(17, 17, 26, 0.88);
+    border: 1px solid var(--line);
+    backdrop-filter: blur(10px);
+    border-radius: 12px;
+    padding: 9px 13px;
+    min-width: 195px;
+    max-width: calc(100% - 24px);
+    transition: opacity .2s ease, transform .2s ease;
+}
+
+.ax-map3d-hud.is-hidden {
+    opacity: 0;
+    transform: translateY(6px);
+}
