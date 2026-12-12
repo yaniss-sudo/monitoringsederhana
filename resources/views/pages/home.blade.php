@@ -2,6 +2,10 @@
 
 @section('title', 'Dashboard')
 
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/oversee-home.css') }}">
+@endpush
+
 @section('content')
 @php
     $admin = auth()->user()?->isAdmin();
@@ -13,6 +17,8 @@
     $threatPct = $total24h ? round(($critical24h / $total24h) * 100) : 0;
     $topCats = $summary24h->filter(fn ($r) => $r['total'] > 0)->take(3);
     $topCatsTotal = $topCats->sum('total');
+    $donutRatio = $total24h > 0 ? ($topCatsTotal ? min(1, $topCatsTotal / $total24h) : 1) : 0;
+    $voucherActivePct = $voucherStats['total'] ? min(100, round(($voucherStats['active'] / $voucherStats['total']) * 100)) : 0;
 @endphp
 
 <div class="mb-6">
@@ -28,9 +34,9 @@
     </div>
 </div>
 
-<!-- Baris kartu metrik utama (gaya referensi) -->
+<!-- Baris kartu metrik utama -->
 <div class="grid grid-cols-1 lg:grid-cols-4 gap-4 mb-6">
-    <!-- Aktivitas (mirip Unique Visitors) -->
+    <!-- Insiden -->
     <div class="ax-card p-5 ax-stat">
         <div class="flex items-center justify-between mb-3">
             <div class="ax-stat-badge">Insiden</div>
@@ -45,7 +51,7 @@
         <div class="ax-stat-bg"></div>
     </div>
 
-    <!-- Perangkat (mirip Devices: Mobile/Tablet/Desktop) -->
+    <!-- Perangkat / Node -->
     <div class="ax-card p-5 ax-stat">
         <div class="flex items-center justify-between mb-3">
             <div class="ax-stat-badge">Perangkat</div>
@@ -66,17 +72,17 @@
                 <span class="text-xs text-muted">{{ $activeNodes }} Aktif</span>
             </div>
         </div>
-        <div class="ax-stat-bg" style="bottom:-20px; right:-20px; width:110px; height:110px;"></div>
+        <div class="ax-stat-bg ax-stat-bg-sm"></div>
     </div>
 
-    <!-- Saluran lalu lintas (mirip Traffic Channels donut) -->
+    <!-- Kategori Insiden (Donut) -->
     <div class="ax-card p-5 ax-stat flex flex-col">
         <div class="flex items-center justify-between mb-3">
             <div class="ax-stat-badge">Kategori</div>
             <div class="text-[10px] font-bold text-muted uppercase tracking-wider">Insiden</div>
         </div>
         <div class="flex items-center gap-4">
-            <div class="ax-donut">
+            <div class="ax-donut" data-donut-ratio="{{ $donutRatio }}">
                 <svg viewBox="0 0 112 112">
                     <circle class="ax-donut-circle" cx="56" cy="56" r="44"></circle>
                     <circle class="ax-donut-progress" cx="56" cy="56" r="44" stroke-dashoffset="283"></circle>
@@ -104,39 +110,68 @@
         </div>
     </div>
 
-    <!-- Klien terotorisasi (mirip Live Visitors) -->
-    <div class="ax-card p-5 ax-stat" style="background: linear-gradient(135deg, rgba(139,92,246,.12), rgba(139,92,246,.06)); border-color: rgba(139,92,246,.35);">
-        <div class="ax-stat-badge" style="background: rgba(139,92,246,.25); color: var(--purple); border-color: rgba(139,92,246,.45);">Captive Portal</div>
+    <!-- Captive Portal -->
+    <div class="ax-card ax-card-accent p-5 ax-stat">
+        <div class="ax-stat-badge ax-stat-badge-strong">Captive Portal</div>
         <div class="ax-stat-value">{{ $authorizedClients }}</div>
         <div class="ax-stat-foot">Klien yang diizinkan terhubung</div>
         <a href="{{ route('devices.index') }}" class="ax-btn ax-btn-ghost mt-4 text-xs w-full text-center">Kelola perangkat &rarr;</a>
     </div>
 </div>
 
-<!-- Baris statistik tambahan (mirip Bounce Rate / Avg Visit Duration) -->
+<!-- Baris statistik tambahan -->
 <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
     <div class="ax-card p-5">
         <div class="ax-stat-badge">Tingkat Ancaman</div>
         <div class="ax-stat-value mt-1">{{ $threatPct }}%</div>
         <div class="ax-stat-foot">Insiden kritis dari total 24 jam terakhir</div>
-        <div class="mt-3 h-1.5 w-full bg-[#1a1a2e] rounded-full overflow-hidden">
-            <div class="h-full bg-gradient-to-r from-purple-500 to-violet-600" style="width:{{ min(100, max(1, $threatPct)) }}%"></div>
+        <div class="ax-progress-track">
+            <div class="ax-progress-fill bg-gradient-to-r from-purple-500 to-violet-600" style="width:{{ min(100, max(1, $threatPct)) }}%"></div>
         </div>
     </div>
     <div class="ax-card p-5">
         <div class="ax-stat-badge">Node Aktif</div>
         <div class="ax-stat-value mt-1" id="home-active-pct">{{ $activePct }}%</div>
         <div class="ax-stat-foot"><span id="home-online-count2">{{ $onlineNodes }}</span> dari {{ $totalNodes }} node mengirim data</div>
-        <div class="mt-3 h-1.5 w-full bg-[#1a1a2e] rounded-full overflow-hidden">
-            <div id="home-active-bar" class="h-full bg-gradient-to-r from-emerald-400 to-teal-500" style="width:{{ $activePct }}%"></div>
+        <div class="ax-progress-track">
+            <div id="home-active-bar" class="ax-progress-fill bg-gradient-to-r from-emerald-400 to-teal-500" style="width:{{ $activePct }}%"></div>
         </div>
     </div>
     <div class="ax-card p-5">
         <div class="ax-stat-badge">Voucher Aktif</div>
         <div class="ax-stat-value mt-1">{{ $voucherStats['active'] }}</div>
         <div class="ax-stat-foot">{{ $voucherStats['unused'] }} tersedia &middot; {{ $voucherStats['expired'] }} kedaluwarsa</div>
-        <div class="mt-3 h-1.5 w-full bg-[#1a1a2e] rounded-full overflow-hidden">
-            <div class="h-full bg-gradient-to-r from-blue-400 to-cyan-500" style="width:{{ $voucherStats['total'] ? min(100, round(($voucherStats['active'] / $voucherStats['total']) * 100)) : 0 }}%"></div>
+        <div class="ax-progress-track">
+            <div class="ax-progress-fill bg-gradient-to-r from-blue-400 to-cyan-500" style="width:{{ $voucherActivePct }}%"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Visualisasi Topologi Node 3D -->
+<div class="ax-card overflow-hidden mb-6">
+    <div class="p-4 border-b border-[#1a1a2e] flex flex-wrap items-center justify-between gap-2">
+        <div>
+            <h2 class="ax-panel-title">Topologi Node 3D</h2>
+            <p class="ax-subtitle">Arahkan kursor ke node untuk detail latensi &amp; status koneksi langsung.</p>
+        </div>
+        <div class="flex items-center gap-3 text-xs text-muted">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400"></span>Online</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Offline</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-gray-500"></span>Nonaktif</span>
+        </div>
+    </div>
+
+    <div id="home-topology-3d" class="ax-topo-stage" data-initial-nodes='@json($nodes)'>
+        <div class="ax-topo-controls">
+            <button type="button" id="topo-btn-rotate" class="ax-topo-ctrl-btn">Auto-Rotate</button>
+            <button type="button" id="topo-btn-reset" class="ax-topo-ctrl-btn">Reset Sudut</button>
+        </div>
+        <div id="topo-hud" class="ax-topo-hud is-hidden" aria-live="polite">
+            <div class="flex items-center justify-between gap-3">
+                <span id="topo-hud-name" class="text-xs font-bold text-white">–</span>
+                <span id="topo-hud-status" class="text-[11px] font-bold">–</span>
+            </div>
+            <div id="topo-hud-meta" class="mono text-[11px] text-muted mt-1">–</div>
         </div>
     </div>
 </div>
@@ -154,9 +189,16 @@
     </div>
     <div class="overflow-x-auto">
         <table class="ax-table w-full text-sm">
-            <thead><tr>
-                <th class="w-1/3">Node</th><th>Status</th><th class="text-right">RTT</th><th class="text-right">Loss</th><th class="text-right">Terakhir</th><th class="text-right">Insiden</th>
-            </tr></thead>
+            <thead>
+                <tr>
+                    <th class="w-1/3">Node</th>
+                    <th>Status</th>
+                    <th class="text-right">RTT</th>
+                    <th class="text-right">Loss</th>
+                    <th class="text-right">Terakhir</th>
+                    <th class="text-right">Insiden</th>
+                </tr>
+            </thead>
             <tbody>
             @forelse($nodes as $n)
                 <tr>
@@ -175,7 +217,9 @@
                     <td class="text-right mono text-xs {{ $n['critical'] ? 'text-red-400' : 'text-muted' }}">{{ $n['open'] }}</td>
                 </tr>
             @empty
-                <tr><td colspan="6" class="p-4 text-center text-xs text-muted">Belum ada node. Tambahkan di menu Nodes.</td></tr>
+                <tr>
+                    <td colspan="6" class="p-4 text-center text-xs text-muted">Belum ada node. Tambahkan di menu Nodes.</td>
+                </tr>
             @endforelse
             </tbody>
         </table>
@@ -184,38 +228,6 @@
 @endsection
 
 @push('scripts')
-<script>
-(function () {
-    // Status node di Home dirender server sekali saat dimuat; polling ini menjaganya tetap hidup
-    // dari /api/nodes/overview (sumber status yang sama dengan sidebar dan halaman Monitoring).
-    const $ = id => document.getElementById(id);
-    async function refreshNodeStatus() {
-        try {
-            const res = await fetch('/api/nodes/overview', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-            if (!res.ok) return;
-            const list = await res.json();
-            if (!Array.isArray(list)) return;
-            let online = 0;
-            list.forEach(n => {
-                const live = n.active && n.online;
-                if (live) online++;
-                const badge = document.querySelector('[data-node-badge="' + n.id + '"]');
-                if (badge) {
-                    badge.className = 'ax-badge ' + (!n.active ? 'ax-badge-mute' : (live ? 'ax-badge-ok' : 'ax-badge-crit')) + ' text-xs';
-                    badge.textContent = !n.active ? 'Nonaktif' : (live ? 'Online' : 'Offline');
-                }
-                const seen = document.querySelector('[data-node-seen="' + n.id + '"]');
-                if (seen && n.last_seen_text) seen.textContent = n.last_seen_text;
-            });
-            const total = list.length, pct = total ? Math.round(online * 100 / total) : 0;
-            if ($('home-online-count')) $('home-online-count').textContent = online;
-            if ($('home-offline-count')) $('home-offline-count').textContent = total - online;
-            if ($('home-online-count2')) $('home-online-count2').textContent = online;
-            if ($('home-active-pct')) $('home-active-pct').textContent = pct + '%';
-            if ($('home-active-bar')) $('home-active-bar').style.width = pct + '%';
-        } catch (e) { /* coba lagi pada putaran berikutnya */ }
-    }
-    refreshNodeStatus(); setInterval(refreshNodeStatus, 4000);
-})();
-</script>
+    <script src="{{ asset('js/oversee-home.js') }}" defer></script>
+    <script type="module" src="{{ asset('js/oversee-home-3d.js') }}"></script>
 @endpush
