@@ -197,6 +197,22 @@ Route::middleware(['throttle:node-ingest', 'node'])->get('/node/targets', functi
     return response($lines->implode("\n"), 200)->header('Content-Type', 'text/plain');
 });
 
+// Template HTML Captive Portal untuk di-cache oleh ESP32
+Route::middleware(['throttle:node-ingest', 'node'])->get('/portal/template', function () {
+    $css = is_file(public_path('css/portal-login.css'))
+        ? file_get_contents(public_path('css/portal-login.css'))
+        : '';
+
+    $js = is_file(public_path('js/portal-login.js'))
+        ? file_get_contents(public_path('js/portal-login.js'))
+        : '';
+
+    return response()->view('portal.esp', [
+        'css' => $css,
+        'js'  => $js,
+    ]);
+});
+
 /*
 |--------------------------------------------------------------------------
 | 2) Endpoint baca untuk dasbor (polling JS): wajib login (session)

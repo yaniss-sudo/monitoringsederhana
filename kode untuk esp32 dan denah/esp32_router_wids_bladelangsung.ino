@@ -1,9 +1,9 @@
 /*
- * ESP32 Router + WIDS + Captive Portal Voucher (via Cloudflare Tunnel HTTPS)
+- ESP32 Router + WIDS + Captive Portal Voucher (Ringan & Stabil)
  *
- *   HP (hotspot) --Wi-Fi--> [ESP32: STA + SoftAP + NAT + Walled Garden] --Wi-Fi--> Klien
- *                                      |
- *                                      +--HTTPS (Cloudflare Tunnel)--> Laravel (Kebijakan, Voucher, WIDS)
+-   HP (hotspot) --Wi-Fi--> [ESP32: STA + SoftAP + NAT + Walled Garden] --Wi-Fi--> Klien
+-                                      |
+-                                      +--HTTPS (Cloudflare Tunnel)--> Laravel (Kebijakan, Voucher, WIDS)
  */
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -30,22 +30,22 @@ extern "C" {
 }
 
 // ===================== KONFIGURASI =====================
-// Uplink: hotspot HP
 const char* UPLINK_SSID = "5G";
 const char* UPLINK_PASS = "123456780";
 
-// AP milik ESP32 (Open Wi-Fi agar HP otomatis memunculkan pop-up Captive Portal)
 const char* AP_SSID = "ESP-Router";
 const char* AP_PASS = "";
 const uint8_t AP_HW_MAX_CLIENTS = 8;
 const bool AP_HIDDEN = false;
 
-// Server Laravel via Cloudflare Tunnel (Port 8000)
-const char* API_BASE   = "https://student-aqua-avon-dish.trycloudflare.com/api";
+const char* API_BASE   = "https://provider-slots-christine-desirable.trycloudflare.com/api";
 const char* NODE_TOKEN = "wids_46cbad9aec0f41bb44657687f648ac49a6b9ceccc214e1dd";
 
 const bool DENY_ALL_WITHOUT_POLICY = false;
 // ========================================================
+
+// Mutex agar hanya 1 koneksi HTTPS TLS terbuka pada satu waktu (hemat RAM & daya)
+SemaphoreHandle_t tlsMutex = NULL;
 
 // --- Variabel CSI ---
 const int MAX_SUBCARRIERS = 192;
@@ -128,7 +128,6 @@ String macStrV(volatile uint8_t* m, bool valid) {
   return macStr(t);
 }
 
-// Tambahkan MAC ke allow_list RAM segera setelah verifikasi voucher berhasil
 void grantTemporaryAllow(const uint8_t* mac) {
   portENTER_CRITICAL(&pol_mux);
   bool exists = false;
@@ -142,7 +141,6 @@ void grantTemporaryAllow(const uint8_t* mac) {
   portEXIT_CRITICAL(&pol_mux);
 }
 
-// Cek apakah MAC masuk daftar blokir keras (harus langsung di-kick)
 bool isBlocked(const uint8_t* mac) {
   bool blocked = false;
   portENTER_CRITICAL(&pol_mux);
@@ -154,7 +152,6 @@ bool isBlocked(const uint8_t* mac) {
   return blocked;
 }
 
-// Cek apakah MAC sudah lolos voucher / allowlist sehingga boleh akses internet penuh
 bool isAuthorized(const uint8_t* mac) {
   bool ok = false;
   portENTER_CRITICAL(&pol_mux);
@@ -215,28 +212,32 @@ bool apply_policy(const String& body) {
 String apiUrl(const char* path) { return String(API_BASE) + path; }
 
 void fetch_policy() {
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  http.begin(client, apiUrl("/node/policy"));
-  http.addHeader("Authorization", String("Bearer ") + NODE_TOKEN);
-  http.setTimeout(5000);
-  int code = http.GET();
-  if (code != 200) {
-    if (code == 401) Serial.println("[POLICY] Token ditolak (401)");
+  if (!tlsMutex || xSemaphoreTake(tlsMutex, pdMS_TO_TICKS(2000)) != pdTRUE) return;
+  {
+    WiFiClientSecure client;
+    client.setInsecure();
+    HTTPClient http;
+    http.begin(client, apiUrl("/node/policy"));
+    http.addHeader("Authorization", String("Bearer ") + NODE_TOKEN);
+    http.addHeader("Connection", "close");
+    http.setTimeout(4000);
+    int code = http.GET();
+    if (code == 200) {
+      String body = http.getString();
+      if (body != last_policy_body && apply_policy(body)) {
+        last_policy_body = body;
+        prefs.putString("pol", body);
+        Serial.printf("[POLICY] Diperbarui: mode=%d (%s) max=%d izin=%d blokir=%d\n",
+                      policy_mode,
+                      policy_mode == MODE_ALLOWLIST ? "ALLOWLIST" : (policy_mode == MODE_BLOCKLIST ? "BLOCKLIST" : "OPEN"),
+                      policy_max, allow_n, block_n);
+      }
+    } else if (code == 401) {
+      Serial.println("[POLICY] Token ditolak (401)");
+    }
     http.end();
-    return;
   }
-  String body = http.getString();
-  http.end();
-  if (body != last_policy_body && apply_policy(body)) {
-    last_policy_body = body;
-    prefs.putString("pol", body);
-    Serial.printf("[POLICY] Diperbarui: mode=%d (%s) max=%d izin=%d blokir=%d\n",
-                  policy_mode,
-                  policy_mode == MODE_ALLOWLIST ? "ALLOWLIST" : (policy_mode == MODE_BLOCKLIST ? "BLOCKLIST" : "OPEN"),
-                  policy_max, allow_n, block_n);
-  }
+  xSemaphoreGive(tlsMutex);
 }
 
 // ===================== PENEGAKAN (kick klien diblokir) =====================
@@ -358,17 +359,14 @@ err_t captive_ap_input(struct pbuf *p, struct netif *inp) {
 
   struct eth_hdr *ethhdr = (struct eth_hdr *)p->payload;
 
-  // 1. Selalu izinkan ARP
   if (ethhdr->type == lwip_htons(ETHTYPE_ARP)) {
     return orig_ap_input(p, inp);
   }
 
-  // 2. Jika MAC client sudah terotorisasi (voucher aktif), izinkan semua trafik penuh
   if (isAuthorized(ethhdr->src.addr)) {
     return orig_ap_input(p, inp);
   }
 
-  // 3. Client BELUM login -> hanya izinkan portal lokal ESP32 & tangkap semua DNS
   if (ethhdr->type != lwip_htons(ETHTYPE_IP) || p->len < sizeof(struct eth_hdr) + sizeof(struct ip_hdr)) {
     return ERR_ABRT;
   }
@@ -379,12 +377,10 @@ err_t captive_ap_input(struct pbuf *p, struct netif *inp) {
   uint32_t dst_ip = iphdr->dest.addr;
   uint32_t ap_ip = (uint32_t)IPAddress(192, 168, 50, 1);
 
-  // Izinkan trafik lokal ke ESP32 (DNS port 53, HTTP portal port 80, ICMP)
   if (dst_ip == ap_ip) {
     return orig_ap_input(p, inp);
   }
 
-  // Izinkan DHCP broadcast (UDP port 67)
   if (dst_ip == 0xFFFFFFFF && proto == IP_PROTO_UDP && p->len >= sizeof(struct eth_hdr) + ip_hlen + sizeof(struct udp_hdr)) {
     struct udp_hdr *udphdr = (struct udp_hdr *)((uint8_t *)iphdr + ip_hlen);
     if (lwip_ntohs(udphdr->dest) == 67) {
@@ -392,19 +388,17 @@ err_t captive_ap_input(struct pbuf *p, struct netif *inp) {
     }
   }
 
-  // Tangkap DNS eksternal (misal 8.8.8.8 / 1.1.1.1 port 53) -> belokkan transparan ke ESP32
   if (proto == IP_PROTO_UDP && p->len >= sizeof(struct eth_hdr) + ip_hlen + sizeof(struct udp_hdr)) {
     struct udp_hdr *udphdr = (struct udp_hdr *)((uint8_t *)iphdr + ip_hlen);
     if (lwip_ntohs(udphdr->dest) == 53) {
       iphdr->dest.addr = ap_ip;
       IPH_CHKSUM_SET(iphdr, 0);
       IPH_CHKSUM_SET(iphdr, inet_chksum(iphdr, ip_hlen));
-      udphdr->chksum = 0; // Valid menurut RFC 768 untuk IPv4
+      udphdr->chksum = 0;
       return orig_ap_input(p, inp);
     }
   }
 
-  // Blokir seluruh internet sebelum voucher divalidasi (termasuk DoT port 853 & HTTPS port 443)
   return ERR_ABRT;
 }
 
@@ -457,7 +451,7 @@ void apply_dns_and_nat() {
 #endif
 }
 
-// ===================== CAPTIVE PORTAL (DNS PROXY + PORTAL VOUCHER LOKAL) =====================
+// ===================== CAPTIVE PORTAL (100% LOKAL FLASH - NOL RAM CACHE) =====================
 WiFiUDP dnsUdp;
 WiFiUDP upstreamDnsUdp;
 WebServer portalServer(80);
@@ -506,7 +500,7 @@ void sendCaptiveDnsReply(uint8_t* req, int reqLen, IPAddress ip, uint16_t port) 
   resp[10] = 0x00; resp[11] = 0x00;
 
   int outLen = idx;
-  if (qtype == 1) { // Balas query IPv4 (Type A) dengan IP portal ESP32 (192.168.50.1)
+  if (qtype == 1) {
     resp[6] = 0x00; resp[7] = 0x01;
     uint8_t ans[16] = {
       0xC0, 0x0C, 0x00, 0x01, 0x00, 0x01,
@@ -515,7 +509,7 @@ void sendCaptiveDnsReply(uint8_t* req, int reqLen, IPAddress ip, uint16_t port) 
     };
     memcpy(resp + idx, ans, 16);
     outLen += 16;
-  } else {          // Kosongkan query AAAA/HTTPS agar HP langsung memakai IPv4
+  } else {
     resp[6] = 0x00; resp[7] = 0x00;
   }
 
@@ -578,32 +572,110 @@ void handle_dns() {
   }
 }
 
-// Halaman login voucher lokal di ESP32 (memvalidasi ke Laravel lewat Cloudflare Tunnel)
 void handlePortalPage(const String& errMsg = "") {
   uint8_t cMac[6];
   bool found = getMacByIp(portalServer.client().remoteIP(), cMac);
   String macText = found ? macStr(cMac) : "-";
 
-  String html = "<!DOCTYPE html><html lang='id'><head><meta charset='UTF-8'>"
-                "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-                "<title>AXEN Hotspot — " + String(AP_SSID) + "</title>"
-                "<style>body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px;box-sizing:border-box}"
-                ".card{width:100%;max-width:360px;padding:28px 24px;border-radius:16px;background:#1e293b;border:1px solid #334155;box-shadow:0 10px 25px rgba(0,0,0,.35);text-align:center}"
-                "h2{margin:0 0 6px;font-size:20px;letter-spacing:-.3px}"
-                "input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:18px;font-weight:700;text-transform:uppercase;letter-spacing:3px;text-align:center;margin:14px 0}"
-                "input:focus{outline:none;border-color:#38bdf8}"
-                "button{width:100%;padding:12px;border:none;border-radius:10px;background:#38bdf8;color:#0f172a;font-size:15px;font-weight:700;cursor:pointer}"
-                "button:active{opacity:.9}"
-                ".err{padding:10px;border-radius:8px;background:rgba(244,63,94,.15);border:1px solid #f43f5e;color:#fda4af;font-size:13px;margin:12px 0}"
-                ".meta{margin-top:18px;padding-top:14px;border-top:1px solid #334155;font-size:12px;color:#94a3b8;line-height:1.6}</style></head><body>"
-                "<div class='card'><h2>AXEN Hotspot</h2>"
-                "<p style='color:#94a3b8;font-size:13px;margin:0 0 8px'>Masukkan kode voucher untuk terhubung ke internet melalui <b>" + String(AP_SSID) + "</b>.</p>";
-  if (errMsg.length()) html += "<div class='err'>" + errMsg + "</div>";
-  html += "<form method='POST' action='/login'>"
-          "<input type='text' name='code' placeholder='KODE VOUCHER' maxlength='16' required autocomplete='off'>"
-          "<button type='submit'>Hubungkan Internet</button></form>"
-          "<div class='meta'>MAC Perangkat: <b style='color:#e2e8f0'>" + macText + "</b><br>"
-          "Belum punya voucher? Hubungi Admin WA <b>0812-6398-2237</b></div></div></body></html>";
+  String html;
+  html.reserve(6600);
+  html += F(R"rawliteral(<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#060e20">
+<title>Login Voucher — AXEN</title>
+<style>
+*{box-sizing:border-box}
+body{min-height:100vh;margin:0;display:flex;flex-direction:column;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#eaf2ff;background:radial-gradient(ellipse at 16% 14%,rgba(25,107,255,.24),transparent 42%),radial-gradient(ellipse at 88% 82%,rgba(0,190,255,.16),transparent 40%),linear-gradient(135deg,#050b18,#091a35 58%,#061127)}
+.topbar{min-height:118px;display:flex;align-items:flex-start;justify-content:center;padding:24px 16px 50px;background:linear-gradient(110deg,rgba(5,15,34,.95),rgba(10,36,76,.88),rgba(7,20,43,.95));border-bottom:1px solid rgba(104,165,255,.18)}
+.brand{display:inline-flex;align-items:center;gap:10px}
+.brand svg{width:32px;height:32px;color:#64b5ff}
+.brand-name{color:#f1f7ff;font-size:21px;font-weight:800;letter-spacing:.16em}
+main{width:min(100% - 24px,430px);margin:-28px auto 0;flex:1;display:flex;flex-direction:column;align-items:center}
+.card{width:100%;padding:26px 20px 22px;background:linear-gradient(145deg,rgba(13,31,61,.97),rgba(7,19,40,.98));border:1px solid rgba(125,174,239,.22);border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.45);text-align:center}
+.hero{width:54px;height:54px;margin:0 auto 10px;color:#56aaff}
+h1{margin:0;color:#f1f7ff;font-size:23px;font-weight:800;letter-spacing:-.5px}
+.sub{margin:8px auto 16px;color:#9ab0d0;font-size:13.5px;line-height:1.5}
+.sub strong{color:#c9e2ff}
+.rule{height:1px;margin:0 0 18px;background:linear-gradient(90deg,transparent,#29466e 15%,#29466e 85%,transparent)}
+.err{display:flex;align-items:flex-start;gap:9px;margin:0 0 15px;padding:11px 13px;border-radius:11px;background:rgba(166,39,73,.18);border:1px solid rgba(255,112,145,.28);color:#ff9eb1;font-size:12.5px;line-height:1.45;text-align:left}
+.err svg{width:17px;height:17px;flex:0 0 17px;margin-top:1px}
+.form{text-align:left}
+.lbl{display:block;margin:0 0 8px;color:#d6e6fb;font-size:13.5px;font-weight:700}
+.wrap{min-height:52px;display:flex;align-items:center;background:#07162d;border:1.5px solid #2a466c;border-radius:12px}
+.wrap:focus-within{border-color:#3d9aff;box-shadow:0 0 0 3px rgba(45,137,255,.16)}
+.ico{width:48px;min-width:48px;display:grid;place-items:center;color:#81a8d8;border-right:1px solid #233e63}
+.ico svg{width:20px;height:20px}
+input{width:100%;min-width:0;height:50px;padding:0 12px;border:0;outline:0;background:transparent;color:#f0f6ff;font:inherit;font-size:17px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase}
+input::placeholder{color:#6883a8;font-weight:450;letter-spacing:0;font-size:14px}
+.clr{width:38px;height:38px;flex:0 0 38px;margin-right:6px;display:grid;place-items:center;border:0;border-radius:8px;color:#8da8cb;background:transparent;cursor:pointer;opacity:0;pointer-events:none}
+.clr.vis{opacity:1;pointer-events:auto}
+.meta{display:flex;justify-content:space-between;margin:6px 2px 0;color:#7892b7;font-size:11px}
+.btn{width:100%;min-height:50px;margin-top:16px;padding:12px 16px;display:flex;align-items:center;justify-content:center;gap:10px;border:0;border-radius:12px;color:#fff;background:linear-gradient(105deg,#1685ff,#155bc5);box-shadow:0 10px 24px rgba(15,105,226,.28);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.btn:disabled{opacity:.8;cursor:wait}
+.spin{width:18px;height:18px;border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.notice{margin-top:16px;padding:11px 13px;border-radius:12px;background:rgba(20,56,103,.38);border:1px solid rgba(94,157,236,.18);color:#b6cbe8;font-size:12px;line-height:1.5;text-align:left}
+.notice strong{color:#e1edff}
+footer{padding:16px;text-align:center;color:#607fa9;font-size:10.5px;letter-spacing:.14em}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 48 48" fill="none"><path d="M5 17.5C15.8 7.9 32.2 7.9 43 17.5M11.5 24C18.6 17.7 29.4 17.7 36.5 24M18 30.5C21.5 27.4 26.5 27.4 30 30.5" stroke="currentColor" stroke-width="4.2" stroke-linecap="round"/><circle cx="24" cy="37" r="3.5" fill="currentColor"/></svg>
+    <div class="brand-name">AXEN</div>
+  </div>
+</header>
+<main>
+  <section class="card">
+    <svg class="hero" viewBox="0 0 80 80" fill="none"><path d="M7 27C25.2 10.9 54.8 10.9 73 27M17 39C30 27.5 50 27.5 63 39M27 51C34.4 44.4 45.6 44.4 53 51" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="64" r="6" fill="currentColor"/></svg>
+    <h1>Selamat Datang!</h1>
+    <p class="sub">Masukkan kode voucher untuk mengakses internet melalui <strong>)rawliteral");
+
+  html += String(AP_SSID);
+  html += F(R"rawliteral(</strong>.</p>
+    <div class="rule"></div>)rawliteral");
+
+  if (errMsg.length()) {
+    html += F("<div class='err'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><circle cx='12' cy='12' r='9'/><path d='M12 8v5m0 3h.01'/></svg><span>");
+    html += errMsg;
+    html += F("</span></div>");
+  }
+
+  html += F(R"rawliteral(
+    <form class="form" id="vf" method="POST" action="/login">
+      <label class="lbl" for="vc">Kode Voucher</label>
+      <div class="wrap">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 15 3.8l5.5 13.7-11.5 4.7L3.5 8.5Z"/><path d="m7 7.1 1.3 3.2m2.3-4.4 1.3 3.2m2.3-4.4 1.3 3.2M6.4 14.2l8.8-3.6"/></svg></span>
+        <input id="vc" type="text" name="code" placeholder="Contoh: ABC12345" maxlength="16" required autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button class="clr" id="clr" type="button" aria-label="Hapus"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m18 6-12 12M6 6l12 12"/></svg></button>
+      </div>
+      <div class="meta"><span>Masukkan kode voucher yang valid.</span><span id="cnt">0/16</span></div>
+      <button class="btn" id="btn" type="submit"><span id="bt">Hubungkan Internet</span></button>
+    </form>
+    <div class="notice">
+      MAC Perangkat: <strong>)rawliteral");
+
+  html += macText;
+  html += F(R"rawliteral(</strong><br>
+      Belum punya voucher? Hubungi Admin WA <strong>0812-6398-2237</strong>
+    </div>
+  </section>
+</main>
+<footer>POWERED BY AXEN &bull; SECURE NETWORK ACCESS</footer>
+<script>
+const i=document.getElementById('vc'),c=document.getElementById('clr'),n=document.getElementById('cnt'),f=document.getElementById('vf'),b=document.getElementById('btn'),t=document.getElementById('bt');
+function u(){n.textContent=i.value.length+'/16';c.classList.toggle('vis',i.value.length>0)}
+i.addEventListener('input',()=>{i.value=i.value.toUpperCase().replace(/\s+/g,'');u()});
+c.addEventListener('click',()=>{i.value='';u();i.focus()});
+f.addEventListener('submit',()=>{b.disabled=true;t.innerHTML='<span class="spin"></span> Memeriksa voucher...'});
+u();
+</script>
+</body>
+</html>)rawliteral");
 
   portalServer.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
   portalServer.send(200, "text/html", html);
@@ -643,27 +715,41 @@ void handlePortalSubmit() {
     return;
   }
 
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  http.begin(client, apiUrl("/portal/verify"));
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("Authorization", String("Bearer ") + NODE_TOKEN);
-  http.setTimeout(5000);
+  if (!tlsMutex || xSemaphoreTake(tlsMutex, pdMS_TO_TICKS(5000)) != pdTRUE) {
+    handlePortalPage("Server sedang sibuk, silakan klik Hubungkan lagi.");
+    return;
+  }
 
-  String payload = "{\"code\":\"" + code + "\",\"mac_address\":\"" + macText + "\"}";
-  int httpCode = http.POST(payload);
-  String resp = http.getString();
-  http.end();
+  int httpCode = -1;
+  String resp = "";
+  {
+    WiFiClientSecure client;
+    client.setInsecure();
+    HTTPClient http;
+    http.begin(client, apiUrl("/portal/verify"));
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("Authorization", String("Bearer ") + NODE_TOKEN);
+    http.addHeader("Connection", "close");
+    http.setTimeout(5000);
+
+    String payload = "{\"code\":\"" + code + "\",\"mac_address\":\"" + macText + "\"}";
+    httpCode = http.POST(payload);
+    if (httpCode > 0) resp = http.getString();
+    http.end();
+  }
+  xSemaphoreGive(tlsMutex);
 
   if (httpCode == 200 && resp.indexOf("\"authorized\":true") >= 0) {
     grantTemporaryAllow(cMac);
     Serial.println("[PORTAL] Voucher " + code + " aktif untuk " + macText);
     String okHtml = "<!DOCTYPE html><html lang='id'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-                    "<title>Akses Dibuka</title><style>body{font-family:system-ui,sans-serif;background:#0f172a;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px}"
-                    ".card{width:100%;max-width:360px;padding:28px 24px;border-radius:16px;background:#1e293b;border:1px solid #334155;text-align:center}</style></head><body>"
-                    "<div class='card'><h2 style='color:#34d399;margin-top:0'>Akses Internet Aktif</h2>"
-                    "<p style='color:#94a3b8;font-size:14px;line-height:1.5'>Voucher <b style='color:#fff'>" + code + "</b> berhasil diaktifkan untuk perangkat <b style='color:#fff'>" + macText + "</b>.<br><br>Silakan tutup halaman ini dan mulai berselancar.</p></div></body></html>";
+                    "<title>Akses Dibuka — AXEN</title><style>*{box-sizing:border-box}body{min-height:100vh;margin:0;display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,sans-serif;color:#eaf2ff;background:linear-gradient(135deg,#050b18,#091a35 58%,#061127)}"
+                    ".card{width:100%;max-width:400px;padding:30px 24px;border-radius:20px;background:linear-gradient(145deg,rgba(13,31,61,.97),rgba(7,19,40,.98));border:1px solid rgba(69,214,164,.35);box-shadow:0 24px 60px rgba(0,0,0,.45);text-align:center}"
+                    ".badge{width:56px;height:56px;margin:0 auto 14px;border-radius:50%;background:rgba(69,214,164,.15);color:#45d6a4;display:grid;place-items:center}"
+                    "h2{margin:0 0 8px;color:#45d6a4;font-size:21px}p{color:#9ab0d0;font-size:13.5px;line-height:1.55;margin:0}strong{color:#fff}</style></head><body>"
+                    "<div class='card'><div class='badge'><svg width='28' height='28' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='m5 13 4 4L19 7'/></svg></div>"
+                    "<h2>Akses Internet Aktif!</h2>"
+                    "<p>Voucher <strong>" + code + "</strong> berhasil diaktifkan untuk perangkat <strong>" + macText + "</strong>.<br><br>Silakan tutup halaman ini dan mulai berselancar.</p></div></body></html>";
     portalServer.send(200, "text/html", okHtml);
   } else if (httpCode <= 0) {
     handlePortalPage("Gagal terhubung ke server verifikasi. Coba beberapa detik lagi.");
@@ -841,7 +927,7 @@ void setup_ping_gateway() {
 
 // ===================== CEK SERVER TARGET & KEBIJAKAN =====================
 const unsigned long TARGET_REFRESH_MS = 30000;
-const unsigned long POLICY_REFRESH_MS = 3000; // Refresh tiap 3 dtk via HTTPS Tunnel
+const unsigned long POLICY_REFRESH_MS = 3500;
 const unsigned long CHECK_INTERVAL_MS = 5000;
 const int MAX_TARGETS = 8;
 const int MAX_RESULTS = 16;
@@ -897,15 +983,22 @@ bool check_tcp_once(const String& host, int port, int& ms) {
 }
 
 void fetch_targets() {
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  http.begin(client, apiUrl("/node/targets"));
-  http.addHeader("Authorization", String("Bearer ") + NODE_TOKEN);
-  http.setTimeout(5000);
-  if (http.GET() != 200) { http.end(); return; }
-  String body = http.getString();
-  http.end();
+  if (!tlsMutex || xSemaphoreTake(tlsMutex, pdMS_TO_TICKS(2000)) != pdTRUE) return;
+  String body = "";
+  {
+    WiFiClientSecure client;
+    client.setInsecure();
+    HTTPClient http;
+    http.begin(client, apiUrl("/node/targets"));
+    http.addHeader("Authorization", String("Bearer ") + NODE_TOKEN);
+    http.addHeader("Connection", "close");
+    http.setTimeout(4000);
+    if (http.GET() == 200) body = http.getString();
+    http.end();
+  }
+  xSemaphoreGive(tlsMutex);
+
+  if (body.isEmpty()) return;
 
   Target tmp[MAX_TARGETS];
   int n = 0, pos = 0;
@@ -1018,23 +1111,28 @@ void report_clients() {
   if (has_auth_mac && auth_pps > 0) payload += ",\"auth_mac\":\"" + macStrV(auth_mac, true) + "\"";
   payload += "}";
 
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  http.begin(client, apiUrl("/node/clients"));
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("Authorization", String("Bearer ") + NODE_TOKEN);
-  http.addHeader("Connection", "close");
-  http.setTimeout(4000);
-  int code = http.POST(payload);
-  if (code == 401) Serial.println("[CLIENTS] Token ditolak (401)");
-  else if (code == 422) Serial.println("[CLIENTS] Validasi ditolak (422)");
-  http.end();
+  if (!tlsMutex || xSemaphoreTake(tlsMutex, pdMS_TO_TICKS(1000)) != pdTRUE) return;
+  {
+    WiFiClientSecure client;
+    client.setInsecure();
+    HTTPClient http;
+    http.begin(client, apiUrl("/node/clients"));
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("Authorization", String("Bearer ") + NODE_TOKEN);
+    http.addHeader("Connection", "close");
+    http.setTimeout(3500);
+    int code = http.POST(payload);
+    if (code == 401) Serial.println("[CLIENTS] Token ditolak (401)");
+    else if (code == 422) Serial.println("[CLIENTS] Validasi ditolak (422)");
+    http.end();
+  }
+  xSemaphoreGive(tlsMutex);
 }
 
 // ===================== SETUP =====================
 void setup() {
   Serial.begin(115200);
+  tlsMutex = xSemaphoreCreateMutex();
   prefs.begin("router", false);
 
   String saved = prefs.getString("pol", "");
@@ -1045,6 +1143,7 @@ void setup() {
 
   WiFi.onEvent(onWifiEvent);
   WiFi.mode(WIFI_AP_STA);
+  WiFi.setTxPower(WIFI_POWER_15dBm); // Tahan lonjakan arus agar bebas brownout di USB laptop
   WiFi.setSleep(false);
   WiFi.setAutoReconnect(true);
 
@@ -1071,7 +1170,7 @@ void setup() {
   if (WiFi.status() == WL_CONNECTED) setup_ping_gateway();
 
   xTaskCreate(enforce_task, "enforce", 4096, NULL, 2, &enforce_handle);
-  xTaskCreate(check_task, "check", 12288, NULL, 1, NULL);
+  xTaskCreate(check_task, "check", 8192, NULL, 1, NULL);
 }
 
 // ===================== LOOP =====================
@@ -1086,7 +1185,6 @@ void loop() {
   static uint32_t last_packets = 0, last_deauth = 0, last_beacon = 0, last_probe = 0, last_rogue = 0;
   static uint32_t last_p_sent = 0, last_p_recv = 0;
 
-  // --- Rumah tangga router: jaga uplink, perbarui DNS/NAT, laporkan klien ---
   if (millis() - last_uplink_check > 5000) {
     last_uplink_check = millis();
     if (WiFi.status() != WL_CONNECTED) WiFi.reconnect();
@@ -1096,12 +1194,11 @@ void loop() {
     if (WiFi.BSSID() != nullptr) { memcpy(ap_bssid, WiFi.BSSID(), 6); ap_bssid_locked = true; }
     apply_dns_and_nat();
   }
-  if (WiFi.status() == WL_CONNECTED && millis() - last_report >= 3000) {
+  if (WiFi.status() == WL_CONNECTED && millis() - last_report >= 3500) {
     last_report = millis();
     report_clients();
   }
 
-  // --- Kalibrasi CSI ---
   if (!calibrated) {
     unsigned long elapsed = millis() - cal_start;
     if (elapsed < 5000) {
@@ -1116,8 +1213,7 @@ void loop() {
     }
   }
 
-  // --- Kirim metrik utama tiap 1500 ms (aman untuk TLS HTTPS Cloudflare Tunnel) ---
-  if (millis() - last_send >= 1500) {
+  if (millis() - last_send >= 1800) {
     unsigned long dt = millis() - last_send;
     float sec = dt / 1000.0f;
 
@@ -1142,7 +1238,7 @@ void loop() {
     float current_motion = motion_score;
     bool detected = (current_motion > threshold);
 
-    if (WiFi.status() == WL_CONNECTED) {
+    if (WiFi.status() == WL_CONNECTED && tlsMutex && xSemaphoreTake(tlsMutex, pdMS_TO_TICKS(1000)) == pdTRUE) {
       WiFiClientSecure client;
       client.setInsecure();
       HTTPClient http;
@@ -1189,6 +1285,7 @@ void loop() {
       if (httpCode == 401) Serial.println("Token ditolak (401): cek NODE_TOKEN / status node di dasbor.");
       if (httpCode == 429) Serial.println("Terlalu cepat (429): server membatasi laju kiriman.");
       http.end();
+      xSemaphoreGive(tlsMutex);
     }
   }
 }
