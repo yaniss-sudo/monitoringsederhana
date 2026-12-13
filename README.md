@@ -15,7 +15,7 @@ Setiap ESP32 bertindak sebagai **node** yang mengirim data telemetri ke server L
 4. [Struktur proyek](#4-struktur-proyek)
 5. [Instalasi](#5-instalasi)
 6. [Konfigurasi `.env`](#6-konfigurasi-env)
-7. [Membuat akun dan node](#7-membuat-akun-dan-node)
+7. [Akun dummy bawaan (`db:seed`) & membuat node](#7-akun-dummy-bawaan-dbseed--membuat-node)
 8. [Memasang firmware ESP32](#8-memasang-firmware-esp32)
 9. [Menjalankan aplikasi](#9-menjalankan-aplikasi)
 10. [Referensi command Artisan](#10-referensi-command-artisan)
@@ -118,7 +118,9 @@ app/
 config/
   wids.php              Ambang batas dan opsi WIDS (bisa diubah lewat .env)
   wids_shop.php         Konfigurasi API key & integrasi WIDS Shop
-database/migrations/    Skema database (termasuk node_id/external_ref pada vouchers, shop_admins, shop_invoices)
+database/
+  migrations/           Skema database (termasuk node_id/external_ref pada vouchers, shop_admins, shop_invoices)
+  seeders/              DatabaseSeeder (akun dummy Admin Master, Viewer, Pengelola Toko, dan 2 Node contoh)
 resources/views/
   pages/                Dasbor OVERSEE, vouchers, nodes, shop-admins, shop-invoices, dst.
   portal/               Captive portal login (/hotspot/login) & halaman sukses
@@ -139,7 +141,7 @@ tests/                  Pengujian PHPUnit (Feature & Unit)
 
 ```bash
 # 1. Ambil proyek, masuk ke root Laravel
-cd nama-proyek
+cd monitoringsederhana
 
 # 2. Pasang dependensi PHP
 composer install
@@ -148,9 +150,9 @@ composer install
 cp .env.example .env
 php artisan key:generate
 
-# 4. Siapkan database SQLite
+# 4. Siapkan database SQLite, jalankan migrasi & seeder akun dummy
 touch database/database.sqlite
-php artisan migrate
+php artisan migrate --seed
 
 # 5. Pasang dan build aset
 npm install
@@ -161,7 +163,7 @@ chmod -R ug+rw storage bootstrap/cache database
 mkdir -p public/uploads && chmod -R ug+rw public/uploads
 ```
 
-Jika `composer.json` memiliki skrip `setup`, langkah 2–5 dapat diringkas menjadi `composer run setup`.
+Jika `composer.json` memiliki skrip `setup`, langkah 2–5 dapat diringkas menjadi `composer run setup` (lalu jalankan `php artisan db:seed` bila belum terisi).
 
 **Memperbarui dari versi lama (patch)**
 
@@ -209,22 +211,32 @@ WIDS_AUTO_BLOCK_FLOOD=false        # blokir otomatis klien pembanjir (hati-hati 
 
 Setelah mengubah `.env`, jalankan `php artisan config:clear`.
 
-## 7. Membuat akun dan node
+## 7. Akun dummy bawaan (`db:seed`) & membuat node
 
-### Akun dasbor WIDS Master
+### Akun & Node Dummy (Otomatis setelah `php artisan migrate --seed`)
+
+Agar proyek langsung siap diuji setelah di-*clone*, `DatabaseSeeder` menyediakan kredensial dan data awal berikut:
+
+| Peran | Aplikasi Tujuan | Email | Kata Sandi |
+|---|---|---|---|
+| **Admin Master WIDS** (`admin`) | OVERSEE (`http://localhost:8000/login`) | `admin@oversee.local` | `password123` |
+| **Viewer WIDS** (`viewer`) | OVERSEE (`http://localhost:8000/login`) | `viewer@oversee.local` | `password123` |
+| **Admin Pengelola WIDS Shop** | WIDS Shop (`http://localhost:8080/admin/login`) | `pengelola@shop.local` | `password123` |
+
+Selain akun di atas, seeder juga membuat 2 node contoh (**Node Lab Jaringan** dan **Node Kantin Utama**) agar langsung muncul pada etalase dan penugasan mitra kasir di **WIDS Shop (`:8080`)**.
+
+> **Peringatan Keamanan:** Segera ubah kata sandi seluruh akun dummy di atas (atau hapus akun dummy dan buat akun baru) sebelum menjalankan sistem di jaringan publik/produksi.
+
+### Membuat Akun Tambahan Secara Manual
 
 ```bash
 php artisan wids:user-create admin@contoh.com --name="Admin Master" --role=admin
 php artisan wids:user-create tamu@contoh.com  --name="Tamu"         --role=viewer
 ```
 
-Kata sandi diminta secara interaktif (minimal 8 karakter).
+Akun **Admin Pengelola WIDS Shop** tambahan juga dapat dibuat langsung melalui dasbor web WIDS (`http://<IP-server>:8000/shop-admins`) pada menu **wids-shop → Admin Pengelola**.
 
-### Akun Admin Pengelola WIDS Shop
-
-Dibuat langsung oleh **Admin Master** melalui dasbor web WIDS (`http://<IP-server>:8000/shop-admins`) pada menu **wids-shop → Admin Pengelola**. Akun ini digunakan pengelola untuk login ke panel admin **WIDS Shop (`:8080/admin/login`)**.
-
-### Node ESP32
+### Membuat Node ESP32 (Dengan Token Perangkat Keras)
 
 ```bash
 # Node pertama sambil memindahkan data lama (data tanpa node) ke node ini
@@ -234,7 +246,7 @@ php artisan wids:node-create "Node Lab" --location="Lab Jaringan" --adopt-legacy
 php artisan wids:node-create "Node Ruang Server" --location="Ruang Server"
 ```
 
-> **Token node hanya tampil sekali** di terminal. Salin dan simpan. Di database hanya tersimpan hash SHA-256-nya.  
+> **Token node hanya tampil sekali** di terminal. Salin dan simpan untuk dimasukkan ke firmware ESP32. Di database hanya tersimpan hash SHA-256-nya.  
 > Jika token hilang atau bocor, buat token baru (rotasi) atau buat node baru dan nonaktifkan node lama dari menu **Nodes**.
 
 Node juga bisa dikelola dari dasbor (menu **Nodes**, khusus admin).
@@ -262,7 +274,7 @@ Firmware ada di `kode untuk esp32/esp32_router_wids.ino`.
 3. Pilih board ESP32 yang sesuai, lalu **Upload**.
 4. Buka Serial Monitor. Jika muncul pesan `Token ditolak (401)`, periksa `NODE_TOKEN` dan status node di dasbor.
 
->  Simpan nilai rahasia di file terpisah (mis. `secrets.h`) yang masuk `.gitignore`.
+> **Jangan commit token dan sandi Wi-Fi ke repositori.** Simpan nilai rahasia di file terpisah (mis. `secrets.h`) yang masuk `.gitignore`.
 
 ## 9. Menjalankan aplikasi
 
@@ -295,10 +307,11 @@ user=www-data
 
 | Command | Fungsi |
 |---|---|
+| `php artisan migrate --seed` | Menjalankan migrasi database sekaligus mengisi akun dummy dan node contoh. |
+| `php artisan db:seed` | Mengisi akun dummy (`admin@oversee.local`, `viewer@oversee.local`, `pengelola@shop.local`) dan node contoh secara idempoten. |
 | `php artisan wids:user-create {email} [--name=] [--role=admin\|viewer]` | Membuat akun dasbor WIDS. Kata sandi diminta interaktif. |
 | `php artisan wids:node-create {name} [--location=] [--adopt-legacy]` | Membuat node dan menampilkan token sekali. `--adopt-legacy` memindahkan data lama tanpa node ke node ini. |
 | `php artisan wids:watch [--interval=3] [--once]` | Mengawasi node. Mencatat insiden dan mengirim Telegram saat node offline atau kembali online. `--once` menjalankan satu putaran lalu berhenti. |
-| `php artisan migrate` | Menjalankan migrasi database. |
 | `php artisan test` | Menjalankan seluruh pengujian. |
 | `php artisan view:clear` | Menghapus cache view Blade (wajib setelah mengganti file tampilan). |
 | `php artisan config:clear` | Menghapus cache konfigurasi (wajib setelah mengubah `.env`). |
@@ -551,13 +564,14 @@ Yang sudah diterapkan:
 
 Yang perlu Anda lakukan sebelum demo atau penggunaan nyata:
 
-1. Atur `APP_ENV=production` dan `APP_DEBUG=false`.
-2. Pasang **HTTPS** (Nginx/Caddy di depan Laravel) bila diakses melalui jaringan publik.
-3. Jangan menyimpan token node, `WIDS_SHOP_API_KEY`, sandi Wi-Fi, atau `.env` di repositori. Cabut dan buat ulang token yang pernah terekspos.
-4. Jangan sertakan `database.sqlite` dan `storage/logs/*.log` saat membagikan proyek; masukkan ke `.gitignore`.
-5. Beri izin tulis hanya pada `storage/`, `bootstrap/cache/`, `database/`, dan `public/uploads/`.
-6. Gunakan Nginx + PHP-FPM dan Supervisor untuk `wids:watch`.
-7. Biarkan `WIDS_AUTO_BLOCK_FLOOD=false` kecuali Anda sudah menguji ambang batasnya, agar perangkat sah tidak terblokir.
+1. Ubah kata sandi seluruh akun dummy bawaan `db:seed` atau hapus akun dummy tersebut.
+2. Atur `APP_ENV=production` dan `APP_DEBUG=false`.
+3. Pasang **HTTPS** (Nginx/Caddy di depan Laravel) bila diakses melalui jaringan publik.
+4. Jangan menyimpan token node, `WIDS_SHOP_API_KEY`, sandi Wi-Fi, atau `.env` di repositori. Cabut dan buat ulang token yang pernah terekspos.
+5. Jangan sertakan `database.sqlite` dan `storage/logs/*.log` saat membagikan proyek; masukkan ke `.gitignore`.
+6. Beri izin tulis hanya pada `storage/`, `bootstrap/cache/`, `database/`, dan `public/uploads/`.
+7. Gunakan Nginx + PHP-FPM dan Supervisor untuk `wids:watch`.
+8. Biarkan `WIDS_AUTO_BLOCK_FLOOD=false` kecuali Anda sudah menguji ambang batasnya, agar perangkat sah tidak terblokir.
 
 ## 20. Batasan
 
