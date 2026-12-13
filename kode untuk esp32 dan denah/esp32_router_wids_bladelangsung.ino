@@ -1,10 +1,3 @@
-/*
-- ESP32 Router + WIDS + Captive Portal Voucher (Ringan & Stabil)
- *
--   HP (hotspot) --Wi-Fi--> [ESP32: STA + SoftAP + NAT + Walled Garden] --Wi-Fi--> Klien
--                                      |
--                                      +--HTTPS (Cloudflare Tunnel)--> Laravel (Kebijakan, Voucher, WIDS)
- */
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
@@ -29,7 +22,6 @@ extern "C" {
   #include "lwip/etharp.h"
 }
 
-// ===================== KONFIGURASI =====================
 const char* UPLINK_SSID = "5G";
 const char* UPLINK_PASS = "123456780";
 
@@ -42,12 +34,9 @@ const char* API_BASE   = "https://now-seem-nurses-stories.trycloudflare.com/api"
 const char* NODE_TOKEN = "wids_46cbad9aec0f41bb44657687f648ac49a6b9ceccc214e1dd";
 
 const bool DENY_ALL_WITHOUT_POLICY = false;
-// ========================================================
 
-// Mutex agar hanya 1 koneksi HTTPS TLS terbuka pada satu waktu (hemat RAM & daya)
 SemaphoreHandle_t tlsMutex = NULL;
 
-// --- Variabel CSI ---
 const int MAX_SUBCARRIERS = 192;
 float baseline_amp[MAX_SUBCARRIERS] = {0};
 bool baseline_ready = false;
@@ -57,20 +46,15 @@ uint8_t ap_mac[6] = {0};
 
 volatile float motion_score = 0.0f;
 volatile uint32_t packet_count = 0;
-
-// --- Kualitas link ---
 volatile uint32_t ping_sent = 0;
 volatile uint32_t ping_recv = 0;
 volatile float last_gw_rtt = 0.0f;
 float last_upload_kbps = 0.0f;
-
-// --- WIDS sniffer ---
 volatile uint32_t deauth_count = 0;
 volatile uint32_t beacon_count = 0;
 volatile uint32_t probe_count  = 0;
 volatile uint32_t rogue_ap_hits = 0;
 volatile uint32_t auth_count   = 0;
-
 volatile uint8_t last_attacker_mac[6] = {0};
 volatile bool has_attacker = false;
 volatile uint8_t rogue_mac[6] = {0};
@@ -78,7 +62,6 @@ volatile bool has_rogue = false;
 volatile uint8_t auth_mac[6] = {0};
 volatile bool has_auth_mac = false;
 
-// --- Penghitung trafik per klien ---
 struct Talker { uint8_t mac[6]; volatile uint32_t cnt; };
 const int MAX_TALKERS = 12;
 Talker talkers[MAX_TALKERS];
@@ -95,13 +78,12 @@ void talker_hit(const uint8_t* m) {
   if (freeIdx >= 0) { memcpy(talkers[freeIdx].mac, m, 6); talkers[freeIdx].cnt = 1; }
 }
 
-// ===================== KEBIJAKAN AKSES =====================
 enum { MODE_OPEN = 0, MODE_BLOCKLIST = 1, MODE_ALLOWLIST = 2 };
 struct Mac { uint8_t b[6]; };
 const int MAX_POLICY = 100;
 Mac allow_list[MAX_POLICY]; int allow_n = 0;
 Mac block_list[MAX_POLICY]; int block_n = 0;
-int policy_mode = MODE_OPEN;
+int policy_mode = MODE_ALLOWLIST;
 int policy_max = 4;
 bool policy_loaded = false;
 String last_policy_body = "";
@@ -232,15 +214,14 @@ void fetch_policy() {
                       policy_mode == MODE_ALLOWLIST ? "ALLOWLIST" : (policy_mode == MODE_BLOCKLIST ? "BLOCKLIST" : "OPEN"),
                       policy_max, allow_n, block_n);
       }
-    } else if (code == 401) {
-      Serial.println("[POLICY] Token ditolak (401)");
+    } else {
+      Serial.printf("[POLICY] GAGAL ambil kebijakan, kode=%d (401=token salah, <0=tunnel/internet mati)\n", code);
     }
     http.end();
   }
   xSemaphoreGive(tlsMutex);
 }
 
-// ===================== PENEGAKAN (kick klien diblokir) =====================
 struct AidEntry { uint8_t mac[6]; uint16_t aid; };
 AidEntry aid_tab[10];
 portMUX_TYPE aid_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -327,7 +308,6 @@ void enforce_task(void*) {
   }
 }
 
-// ===================== EVENT WIFI =====================
 volatile bool uplink_got_ip = false;
 
 void onWifiEvent(arduino_event_id_t event, arduino_event_info_t info) {
@@ -335,6 +315,9 @@ void onWifiEvent(arduino_event_id_t event, arduino_event_info_t info) {
     case ARDUINO_EVENT_WIFI_AP_STACONNECTED:
       aid_set(info.wifi_ap_staconnected.mac, info.wifi_ap_staconnected.aid);
       Serial.println("[AP] Klien terhubung: " + macStr(info.wifi_ap_staconnected.mac));
+      Serial.println(isAuthorized(info.wifi_ap_staconnected.mac)
+                       ? "[AKSES] DIIZINKAN -> portal TIDAK akan muncul"
+                       : "[AKSES] DITAHAN -> portal harus muncul");
       if (enforce_handle) xTaskNotifyGive(enforce_handle);
       break;
     case ARDUINO_EVENT_WIFI_AP_STADISCONNECTED:
@@ -348,7 +331,6 @@ void onWifiEvent(arduino_event_id_t event, arduino_event_info_t info) {
   }
 }
 
-// ===================== LWIP HOOK: WALLED GARDEN & PRIVATE DNS =====================
 netif_input_fn orig_ap_input = nullptr;
 bool ap_filter_installed = false;
 
@@ -403,20 +385,19 @@ err_t captive_ap_input(struct pbuf *p, struct netif *inp) {
 }
 
 void install_ap_filter() {
-  if (ap_filter_installed) return;
   uint32_t ap_ip = (uint32_t)IPAddress(192, 168, 50, 1);
   for (struct netif *netif = netif_list; netif != nullptr; netif = netif->next) {
     if (ip4_addr_get_u32(netif_ip4_addr(netif)) == ap_ip && netif->input != nullptr) {
-      orig_ap_input = netif->input;
-      netif->input = captive_ap_input;
-      ap_filter_installed = true;
-      Serial.println("[LWIP] Walled Garden & Private DNS Filter aktif pada SoftAP");
+      if (netif->input != captive_ap_input) {
+        orig_ap_input = netif->input;
+        netif->input = captive_ap_input;
+        Serial.println("[LWIP] Walled Garden & Private DNS Filter aktif pada SoftAP");
+      }
       break;
     }
   }
 }
 
-// ===================== DNS + NAT =====================
 bool napt_enabled = false;
 uint32_t last_dns_applied = 0;
 
@@ -451,7 +432,6 @@ void apply_dns_and_nat() {
 #endif
 }
 
-// ===================== CAPTIVE PORTAL (100% LOKAL FLASH - NOL RAM CACHE) =====================
 WiFiUDP dnsUdp;
 WiFiUDP upstreamDnsUdp;
 WebServer portalServer(80);
@@ -577,9 +557,10 @@ void handlePortalPage(const String& errMsg = "") {
   bool found = getMacByIp(portalServer.client().remoteIP(), cMac);
   String macText = found ? macStr(cMac) : "-";
 
-  String html;
-  html.reserve(8200);
-  html += F(R"rawliteral(<!DOCTYPE html>
+  portalServer.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+  portalServer.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  portalServer.send(200, "text/html", "");
+  portalServer.sendContent_P(R"rawliteral(<!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="UTF-8">
@@ -656,16 +637,16 @@ footer{position:relative;z-index:1;padding:6px 16px 18px;text-align:center;color
     <h1>Selamat<br>datang</h1>
     <p class="sub">Masukkan kode voucher untuk mengakses internet melalui <strong>)rawliteral");
 
-  html += String(AP_SSID);
-  html += F(R"rawliteral(</strong>.</p>)rawliteral");
+  portalServer.sendContent(String(AP_SSID));
+  portalServer.sendContent_P(R"rawliteral(</strong>.</p>)rawliteral");
 
   if (errMsg.length()) {
-    html += F("<div class='err'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><circle cx='12' cy='12' r='9'/><path d='M12 8v5m0 3h.01'/></svg><span>");
-    html += errMsg;
-    html += F("</span></div>");
+    portalServer.sendContent_P("<div class='err'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><circle cx='12' cy='12' r='9'/><path d='M12 8v5m0 3h.01'/></svg><span>");
+    portalServer.sendContent(errMsg);
+    portalServer.sendContent_P("</span></div>");
   }
 
-  html += F(R"rawliteral(
+  portalServer.sendContent_P(R"rawliteral(
     <form id="vf" method="POST" action="/login">
       <label class="lbl" for="vc">Kode voucher</label>
       <div class="wrap">
@@ -679,8 +660,8 @@ footer{position:relative;z-index:1;padding:6px 16px 18px;text-align:center;color
     <div class="notice">
       MAC Perangkat: <strong>)rawliteral");
 
-  html += macText;
-  html += F(R"rawliteral(</strong><br>
+  portalServer.sendContent(macText);
+  portalServer.sendContent_P(R"rawliteral(</strong><br>
       Belum punya voucher? Hubungi Admin WA <strong>0812-6398-2237</strong>
     </div>
   </section>
@@ -697,8 +678,7 @@ u();
 </body>
 </html>)rawliteral");
 
-  portalServer.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-  portalServer.send(200, "text/html", html);
+  portalServer.sendContent("");
 }
 
 void handleCaptiveRedirect() {
@@ -717,7 +697,9 @@ void handleCaptiveRedirect() {
     }
   }
 
-  handlePortalPage();
+  portalServer.sendHeader("Location", "http://192.168.50.1/login", true);
+  portalServer.sendHeader("Cache-Control", "no-store");
+  portalServer.send(302, "text/plain", "");
 }
 
 void handlePortalSubmit() {
@@ -803,7 +785,7 @@ void setup_captive_portal() {
   portalServer.onNotFound(handleCaptiveRedirect);
   portalServer.begin();
 
-  xTaskCreate(portal_task, "portal", 8192, NULL, 1, NULL);
+  xTaskCreate(portal_task, "portal", 12288, NULL, 1, NULL);
   Serial.println("[PORTAL] Captive Portal Voucher HTTP (80) & DNS (53) aktif");
 }
 
@@ -934,7 +916,7 @@ void setup_ping_gateway() {
   esp_ping_config_t ping_config = ESP_PING_DEFAULT_CONFIG();
   ping_config.target_addr = target_addr;
   ping_config.count = ESP_PING_COUNT_INFINITE;
-  ping_config.interval_ms = 25;
+  ping_config.interval_ms = 200;
   ping_config.timeout_ms = 200;
   ping_config.task_stack_size = 4096;
   esp_ping_callbacks_t cbs = {};
@@ -947,7 +929,7 @@ void setup_ping_gateway() {
 
 // ===================== CEK SERVER TARGET & KEBIJAKAN =====================
 const unsigned long TARGET_REFRESH_MS = 30000;
-const unsigned long POLICY_REFRESH_MS = 3500;
+const unsigned long POLICY_REFRESH_MS = 5000;
 const unsigned long CHECK_INTERVAL_MS = 5000;
 const int MAX_TARGETS = 8;
 const int MAX_RESULTS = 16;
@@ -1208,6 +1190,10 @@ void loop() {
   if (millis() - last_uplink_check > 5000) {
     last_uplink_check = millis();
     if (WiFi.status() != WL_CONNECTED) WiFi.reconnect();
+    install_ap_filter();
+    Serial.printf("[STATUS] uplink=%d mode=%d izin=%d klien=%d heap=%u\n",
+                  WiFi.status() == WL_CONNECTED, policy_mode, allow_n,
+                  WiFi.softAPgetStationNum(), (unsigned)ESP.getFreeHeap());
   }
   if (uplink_got_ip) {
     uplink_got_ip = false;
