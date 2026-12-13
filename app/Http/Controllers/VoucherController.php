@@ -33,6 +33,15 @@ class VoucherController extends Controller
             ], 404);
         }
 
+        // Validasi Node: voucher yang terikat pada node tertentu tidak boleh dipakai di node lain
+        if ($voucher->node_id !== null && $node && (int) $voucher->node_id !== (int) $node->id) {
+            $ownerNodeName = $voucher->node?->name ?? "Node #{$voucher->node_id}";
+            return response()->json([
+                'authorized' => false,
+                'message'    => "Voucher ini hanya berlaku di lokasi {$ownerNodeName}.",
+            ], 403);
+        }
+
         if ($voucher->status === 'expired' || $voucher->isExpired()) {
             $voucher->update(['status' => 'expired']);
             return response()->json([
@@ -44,7 +53,7 @@ class VoucherController extends Controller
         if ($voucher->status === 'unused') {
             $voucher->update([
                 'mac_address'  => $mac,
-                'node_id'      => $node?->id,
+                'node_id'      => $voucher->node_id ?? $node?->id,
                 'activated_at' => now(),
                 'expires_at'   => now()->addMinutes($voucher->duration_minutes),
                 'status'       => 'active',
@@ -82,7 +91,10 @@ class VoucherController extends Controller
             ->where('expires_at', '<=', now())
             ->update(['status' => 'expired']);
 
+        $node = $request->attributes->get('node');
+
         $active = Voucher::where('status', 'active')
+            ->when($node, fn ($q) => $q->where('node_id', $node->id))
             ->get(['mac_address', 'expires_at'])
             ->map(fn ($v) => [
                 'mac'               => $v->mac_address,
@@ -103,9 +115,8 @@ class VoucherController extends Controller
             ->where('expires_at', '<=', now())
             ->update(['status' => 'expired']);
 
-        $query = Voucher::query();
+        $query = Voucher::with('node');
 
-        // Filter status: all | unused | active | expired
         $rawStatus = strtolower(trim((string) $request->input('status', 'all')));
         $status = in_array($rawStatus, ['all', 'unused', 'active', 'expired'], true)
             ? $rawStatus
@@ -115,7 +126,6 @@ class VoucherController extends Controller
             $query->where('status', $status);
         }
 
-        // Pencarian berdasarkan kode voucher atau MAC perangkat
         $search = trim((string) $request->input('search', ''));
         if ($search !== '') {
             $like = '%' . $search . '%';
@@ -145,6 +155,7 @@ class VoucherController extends Controller
         $request->validate([
             'count'            => 'required|integer|min:1|max:50',
             'duration_minutes' => 'required|integer|min:5|max:10080',
+            'node_id'          => 'nullable|exists:nodes,id',
         ]);
 
         $created = 0;
@@ -152,6 +163,7 @@ class VoucherController extends Controller
             Voucher::create([
                 'code'             => strtoupper(Str::random(6)),
                 'duration_minutes' => $request->duration_minutes,
+                'node_id'          => $request->input('node_id'),
                 'status'           => 'unused',
             ]);
             $created++;
@@ -182,6 +194,7 @@ class VoucherController extends Controller
 
         if ($voucher->mac_address) {
             Device::where('mac', $voucher->mac_address)
+                  ->when($voucher->node_id, fn ($q) => $q->where('node_id', $voucher->node_id))
                   ->where('status', 'allowed')
                   ->update(['status' => 'pending']);
         }
@@ -235,7 +248,6 @@ class VoucherController extends Controller
      */
     public function processLogin(Request $request)
     {
-        // Normalisasi input MAC baik dari field 'mac_address' maupun 'mac'
         $rawMac = trim((string) ($request->input('mac_address') ?? $request->input('mac') ?? ''));
         if ($rawMac !== '') {
             $request->merge([
@@ -266,6 +278,25 @@ class VoucherController extends Controller
                 ->withErrors(['code' => 'Masa aktif voucher sudah habis.']);
         }
 
+        // Cek apakah perangkat MAC ini terlihat di node lain selain node pemilik voucher
+        if ($voucher->node_id !== null) {
+            $otherNodeDevice = Device::where('mac', $mac)
+                ->where('node_id', '!=', $voucher->node_id)
+                ->orderByDesc('last_seen_at')
+                ->first();
+
+            $targetNodeDevice = Device::where('mac', $mac)
+                ->where('node_id', $voucher->node_id)
+                ->first();
+
+            if ($otherNodeDevice && (!$targetNodeDevice || $otherNodeDevice->last_seen_at > $targetNodeDevice->last_seen_at)) {
+                $ownerNodeName = $voucher->node?->name ?? "Node #{$voucher->node_id}";
+                return redirect()->route('portal.login', ['mac' => $mac])
+                    ->withInput()
+                    ->withErrors(['code' => "Voucher ini hanya berlaku di lokasi {$ownerNodeName}."]);
+            }
+        }
+
         $node = $voucher->node_id
             ? Node::find($voucher->node_id)
             : (Node::where('access_mode', 'allowlist')->first() ?? Node::first());
@@ -279,21 +310,19 @@ class VoucherController extends Controller
         } else {
             $voucher->update([
                 'mac_address'  => $mac,
-                'node_id'      => $node?->id,
+                'node_id'      => $voucher->node_id ?? $node?->id,
                 'activated_at' => now(),
                 'expires_at'   => now()->addMinutes($voucher->duration_minutes),
                 'status'       => 'active',
             ]);
         }
 
-        // Pastikan perangkat terdaftar dan berstatus 'allowed' pada node agar langsung terbaca oleh /api/node/policy
+        // Hanya izinkan perangkat pada node pemilik voucher (bukan ke semua node)
         if ($node) {
             Device::updateOrCreate(
                 ['node_id' => $node->id, 'mac' => $mac],
                 ['status' => 'allowed', 'last_seen_at' => now()]
             );
-        } else {
-            Device::where('mac', $mac)->update(['status' => 'allowed', 'last_seen_at' => now()]);
         }
 
         return redirect()->route('portal.success', [

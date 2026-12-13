@@ -116,13 +116,20 @@
                                     ['qr.generator', 'qr.generator', 'QR Code Generator', 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM19 14h2v2h-2zM19 19h2v2h-2z'],
                                 ],
                             ];
+
+                            if (auth()->user()?->isAdmin()) {
+                                $navGroups['wids-shop'] = [
+                                    ['shop.admins.index', 'shop.admins.*', 'Admin Pengelola', 'M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M8.5 7a4 4 0 100 8 4 4 0 000-8zM20 8v6M23 11h-6'],
+                                    ['shop.invoices.index', 'shop.invoices.*', 'Semua Nota', 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'],
+                                ];
+                            }
                         @endphp
                         @foreach($navGroups as $groupLabel => $items)
                             <p class="ax-nav-group-title mb-2 mt-4 first:mt-0">{{ $groupLabel }}</p>
                             @foreach($items as [$routeName, $pattern, $label, $icon])
                                 <a href="{{ route($routeName) }}" class="ax-nav-link {{ request()->routeIs($pattern) ? 'active' : '' }}" aria-current="{{ request()->routeIs($pattern) ? 'page' : 'false' }}">
                                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $icon }}"></path></svg>
-                                    {{ $label }}
+                                    <span class="flex-1">{{ $label }}</span>
                                 </a>
                             @endforeach
                         @endforeach
