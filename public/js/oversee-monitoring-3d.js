@@ -90,7 +90,7 @@ if (stage) {
 
     const gyro2 = new THREE.Mesh(
         new THREE.TorusGeometry(1.12, 0.012, 12, 64),
-        new THREE.MeshBasicMaterial({ color: 0xe8742c, transparent: true, opacity: 0.5 })
+        new THREE.MeshBasicMaterial({ color: 0xcfa955, transparent: true, opacity: 0.5 })
     );
     gyro2.rotation.y = Math.PI / 4;
     coreGroup.add(gyro2);

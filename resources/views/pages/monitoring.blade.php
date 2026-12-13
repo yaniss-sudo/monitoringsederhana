@@ -119,7 +119,7 @@
 
     <!-- Visualisasi 3D Gelombang Telemetri & Node Aktif -->
     <div class="ax-card overflow-hidden">
-        <div class="p-3.5 border-b border-[#3d2618] flex flex-wrap items-center justify-between gap-2">
+        <div class="p-3.5 border-b border-[#2c2c30] flex flex-wrap items-center justify-between gap-2">
             <div>
                 <h3 class="text-sm font-semibold text-white">Visualisasi Telemetri 3D — {{ $currentNode?->name ?? 'Node' }}</h3>
                 <p class="label mt-0.5">Gelombang RF &amp; orbit server target bereaksi langsung terhadap trafik paket serta skor anomali.</p>
@@ -145,7 +145,7 @@
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
         <div class="lg:col-span-8 ax-card p-3.5">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#3d2618] pb-2 mb-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#2c2c30] pb-2 mb-3">
                 <span id="chart-title" class="text-sm font-semibold">Laju paket</span>
                 <span id="chart-scale" class="mono text-[11px] text-[#9ca3af]">Skala Y: 10</span>
             </div>
@@ -156,7 +156,7 @@
         </div>
 
         <div class="lg:col-span-4 ax-card p-3.5">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#3d2618] pb-2 mb-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#2c2c30] pb-2 mb-3">
                 <span class="text-sm font-semibold">Server target node ini</span>
                 <a href="{{ route('servers.index') }}" class="text-xs font-semibold underline">Kelola</a>
             </div>
@@ -182,7 +182,7 @@
     </div>
 
     <div class="ax-card p-3.5">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#3d2618] pb-2 mb-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#2c2c30] pb-2 mb-3">
             <span class="text-sm font-semibold">Anomali terbaru</span>
             <a href="{{ route('logs.index', ['category' => 'AI_ANOMALY']) }}" class="text-xs font-semibold underline">Lihat semua</a>
         </div>

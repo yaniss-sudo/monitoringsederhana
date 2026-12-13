@@ -55,7 +55,7 @@ if (stage) {
     slabMesh.position.y = -0.06;
     floorGroup.add(slabMesh);
 
-    const borderMat = new THREE.LineBasicMaterial({ color: 0xe8742c, transparent: true, opacity: 0.55 });
+    const borderMat = new THREE.LineBasicMaterial({ color: 0xcfa955, transparent: true, opacity: 0.55 });
     let borderLine = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(floorW, 0.13, floorD)), borderMat);
     borderLine.position.y = -0.06;
     floorGroup.add(borderLine);

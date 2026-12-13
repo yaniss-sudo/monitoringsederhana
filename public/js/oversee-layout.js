@@ -55,7 +55,7 @@
         }
         panelList.replaceChildren(...history.slice(0, 30).map(a => {
             const li = document.createElement('li');
-            li.className = 'p-3 border-b border-[#38220f] last:border-0';
+            li.className = 'p-3 border-b border-[#29292d] last:border-0';
             const row = document.createElement('div');
             row.className = 'flex items-center justify-between gap-2';
             const title = document.createElement('span');
@@ -82,8 +82,11 @@
         renderPanel();
     }
 
-    function dismiss(el) {
-        if (el && el.parentNode) el.parentNode.removeChild(el);
+    function dismiss(el, now) {
+        if (!el || !el.parentNode) return;
+        if (now) return el.remove();
+        el.classList.add('axm-leave');
+        setTimeout(() => el.remove(), 300);
     }
 
     function trimToasts() {
@@ -92,7 +95,7 @@
             for (const [key, v] of openToasts) {
                 if (v.el === oldest) openToasts.delete(key);
             }
-            dismiss(oldest);
+            dismiss(oldest, true);
         }
     }
 

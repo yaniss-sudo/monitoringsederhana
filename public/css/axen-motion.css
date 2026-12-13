@@ -1,0 +1,58 @@
+/* AXEN Motion */
+@view-transition { navigation: auto; }
+:root { --axm-ease: cubic-bezier(.22,1,.36,1); --axm-gold: #f5c261; }
+::view-transition-old(root) { animation: axm-out .3s var(--axm-ease) both; }
+::view-transition-new(root) { animation: none; }
+@keyframes axm-out { to { opacity: 0; } }
+@keyframes axm-in { from { opacity: 0; translate: 0 10px; } }
+main > :not(#alert-stack) { animation: axm-in .36s var(--axm-ease) backwards; }
+.ax-sidebar, .surface-sidebar { view-transition-name: axm-side; }
+.ax-topbar { view-transition-name: axm-top; }
+::view-transition-old(axm-side), ::view-transition-old(axm-top) { display: none; }
+::view-transition-new(axm-side), ::view-transition-new(axm-top) { animation: none; }
+
+/* Navigasi: bingkai emas */
+.ax-nav-link, .nav-link { transition: color .2s, background-color .2s, border-color .2s !important; }
+.ax-nav-link svg, .nav-link svg { transition: color .2s, opacity .2s; }
+.ax-nav-link.active, .nav-link.active { background: rgba(245,194,97,.09) !important; border-color: transparent !important; box-shadow: none !important; color: var(--axm-gold) !important; }
+.ax-nav-link.active svg, .nav-link.active svg { color: #fff; }
+html:not(.axm-on) .ax-nav-link.active, html:not(.axm-on) .nav-link.active { border-color: rgba(245,194,97,.6) !important; }
+.axm-ind { position: absolute; left: 0; top: 0; pointer-events: none; overflow: hidden; z-index: 2; border-radius: 11px; border: 1px solid rgba(245,194,97,.75); box-shadow: 0 0 18px rgba(245,194,97,.28), inset 0 0 12px rgba(245,194,97,.12), inset 0 1px 0 rgba(255,236,190,.5); }
+.axm-ind::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,230,170,.28) 50%, transparent 65%); transform: translateX(-110%); }
+.axm-ind.axm-shine::after { animation: axm-shine .9s .15s var(--axm-ease); }
+@keyframes axm-shine { to { transform: translateX(110%); } }
+
+/* Kartu */
+.ax-card, .ax-card-2 { transition: box-shadow .22s var(--axm-ease), border-color .22s, scale .22s var(--axm-ease); }
+@media (hover: hover) {
+  .ax-card:hover, .ax-card-2:hover { border-color: rgba(245,194,97,.35) !important; box-shadow: 0 0 24px rgba(245,194,97,.1) !important; }
+  .ax-stat:hover { transform: none; scale: 1.01; }
+}
+main .ax-stat { animation: axm-in .4s var(--axm-ease) backwards; }
+main .ax-stat:nth-child(2) { animation-delay: 70ms; }
+main .ax-stat:nth-child(3) { animation-delay: 140ms; }
+main .ax-stat:nth-child(4) { animation-delay: 210ms; }
+
+/* Grafik (canvas): terbuka sekali saat halaman dimuat */
+#chartCanvas, main .ax-card-2 canvas { animation: axm-draw 1s var(--axm-ease) backwards; }
+@keyframes axm-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+.ax-donut-progress { transition: stroke-dashoffset 1s var(--axm-ease); }
+
+/* Status perangkat */
+.ax-badge { transition: color .4s, background-color .4s, border-color .4s; }
+.ax-badge-ok { position: relative; }
+.ax-badge-ok::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; box-shadow: 0 0 9px rgba(34,197,94,.6); opacity: 0; pointer-events: none; animation: axm-pulse 2.6s ease-in-out infinite; }
+@keyframes axm-pulse { 50% { opacity: 1; } }
+
+/* Notifikasi */
+.alert-toast { animation: axm-toast .3s var(--axm-ease) backwards !important; transition: opacity .3s var(--axm-ease), translate .3s var(--axm-ease); }
+.alert-toast.axm-leave { opacity: 0; translate: 110% 0; pointer-events: none; }
+@keyframes axm-toast { from { opacity: 0; translate: 110% 0; } }
+
+main > .ax-flash { animation: axm-toast .3s var(--axm-ease) backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .ax-stat:hover { scale: 1; }
+}

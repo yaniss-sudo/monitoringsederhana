@@ -1,0 +1,42 @@
+/* AXEN Matte: solid charcoal, emas hanya aksen */
+body { background: #0f0f10 !important; }
+.ax-topbar { background: #131315 !important; border-bottom: 1px solid #29292d; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.ax-card, .ax-card-2, .ax-card-accent, .fx-hero, #alert-panel, .alert-toast { background: #18181a !important; border: 1px solid #2a2a2e !important; backdrop-filter: none !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.035), 0 10px 22px rgba(0,0,0,.35) !important; }
+.ax-card-2 { background: #1d1d20 !important; }
+.ax-card:hover { border-color: #55482a !important; }
+#axQuickSearch { background: #1b1b1e !important; border-color: #2c2c30 !important; border-radius: 999px; }
+.bg-orange-500, [class*="from-orange"] { background: #232326 !important; color: #dcc07a !important; border: 1px solid #5d4e2c; }
+.ax-btn-primary { color: #17130a !important; }
+.fx-hero { min-height: 260px; }
+.fx-gold { background: radial-gradient(circle at 32% 28%, #e8d7a8, #a3833c 45%, #3f3318 85%) !important; }
+.fx-phone { background: linear-gradient(145deg, #3a3a3f, #18181a) !important; box-shadow: 0 18px 30px #0008 !important; }
+.fx-pill:not(.fx-solid) { border-color: #6a5932; }
+.fx-wifi { stroke: #dcc07a !important; }
+
+/* Bulatan aktif timbul */
+.ax-nav-link { position: relative; z-index: 1; height: 48px; flex-shrink: 0; padding: 0 !important; gap: 8px; margin: 0 !important; white-space: nowrap; border: 0 !important; background: transparent !important; }
+.ax-nav-link svg { width: 20px !important; height: 20px !important; margin: 0 12px 0 21px; }
+.ax-nav-link:hover:not(.active) { background: #222225 !important; }
+html.axm-on .ax-nav-link.active { background: transparent !important; }
+.ax-nav-link.active { color: #f4f4f5 !important; }
+.ax-nav-link.active svg { color: #e3c780 !important; }
+.axm-ind { z-index: 0; border-radius: 50% !important; border: 2px solid transparent !important; background: linear-gradient(145deg, #313135, #18181a) padding-box, linear-gradient(145deg, #e6d09a, #9b7c38 40%, #3b3120 68%, #a98a45) border-box; box-shadow: 0 9px 16px rgba(0,0,0,.7), 0 2px 4px rgba(0,0,0,.6), inset 0 2px 1px rgba(255,255,255,.12), inset 0 -4px 7px rgba(0,0,0,.45) !important; }
+html:not(.axm-on) .ax-nav-link.active { background: #232326 !important; }
+
+/* Desktop: rail ikon, melebar saat hover / fokus keyboard */
+@media (min-width: 1024px) {
+  .ax-sidebar { width: 84px !important; background: transparent !important; border: 0 !important; overflow: visible !important; z-index: 30; }
+  .ax-sidebar > div { position: absolute; top: 12px; bottom: 12px; left: 10px; width: 64px; padding: 14px 0 !important; overflow: hidden auto !important; scrollbar-width: none; background: #161618; border: 1px solid #2c2c30; border-radius: 32px; box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 10px 12px 28px rgba(0,0,0,.45); transition: width .35s var(--axm-ease) .1s, border-radius .35s var(--axm-ease) .1s; }
+  .ax-sidebar > div > div:first-of-type:not(.lg\:hidden), .ax-sidebar > div > .mb-6 { display: flex; flex-direction: column; margin: 0; }
+  .ax-sidebar form:has(#node-select) { order: 2; margin: 12px 14px 0; }
+  .ax-sidebar .ax-nav-group-title { height: 1px; margin: 8px 14px !important; padding: 0; background: #29292d; color: transparent; overflow: hidden; }
+  .ax-sidebar form:has(#node-select), .ax-sidebar > div > .border-t { display: none; }
+  .ax-sidebar:is(:hover, :has(:focus-visible), :has(select:focus)) > div { width: 248px; border-radius: 24px; }
+  .ax-sidebar:is(:hover, :has(:focus-visible), :has(select:focus)) form:has(#node-select) { display: block; }
+  .ax-sidebar:is(:hover, :has(:focus-visible), :has(select:focus)) > div > .border-t { display: block; margin: 12px 14px 0; }
+}
+
+/* Rapikan kartu statistik */
+.ax-donut { flex-shrink: 0; }
+.ax-donut-center { place-content: center; justify-items: center; line-height: 1.15; }
+main .ax-stat { display: flex; flex-direction: column; }

@@ -40,7 +40,7 @@ if (container) {
     coreLight.position.set(0, 2.2, 0);
     scene.add(coreLight);
 
-    const grid = new THREE.GridHelper(12, 24, 0x6b3416, 0x2e1b10);
+    const grid = new THREE.GridHelper(12, 24, 0x6b3416, 0x232326);
     grid.visible = false;
     scene.add(grid);
 
@@ -48,7 +48,7 @@ if (container) {
     [2.2, 3.6].forEach((radius, idx) => {
         const ringGeo = new THREE.RingGeometry(radius - 0.015, radius + 0.015, 72);
         const ringMat = new THREE.MeshBasicMaterial({
-            color: idx === 1 ? 0xe8742c : 0x4a2c19,
+            color: idx === 1 ? 0xcfa955 : 0x4a2c19,
             side: THREE.DoubleSide,
             transparent: true,
             opacity: idx === 1 ? 0.35 : 0.55
@@ -67,7 +67,7 @@ if (container) {
     const hubCore = new THREE.Mesh(
         new THREE.SphereGeometry(0.62, 48, 32),
         new THREE.MeshStandardMaterial({
-            color: 0xe8742c,
+            color: 0xcfa955,
             emissive: 0x9a3f12,
             emissiveIntensity: 0.12,
             roughness: 0.25,
@@ -84,7 +84,7 @@ if (container) {
 
     const hubRing = new THREE.Mesh(
         new THREE.TorusGeometry(0.95, 0.015, 12, 64),
-        new THREE.MeshBasicMaterial({ color: 0xe8742c, transparent: false, opacity: 1 })
+        new THREE.MeshBasicMaterial({ color: 0xcfa955, transparent: false, opacity: 1 })
     );
     hubRing.rotation.x = Math.PI / 2.3;
     hubGroup.add(hubRing);

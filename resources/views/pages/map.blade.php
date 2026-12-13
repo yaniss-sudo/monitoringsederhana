@@ -46,7 +46,7 @@
     <div id="corr-banner" class="ax-card border-l-4 border-l-red-700 px-4 py-3 text-sm text-red-400" hidden></div>
 
     <div class="ax-card p-4">
-        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-[#3d2618]">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-[#2c2c30]">
             <div>
                 <h2 class="text-sm font-semibold text-white">Peta Gedung &amp; Visualisasi 3D</h2>
                 <p class="label mt-0.5">Geser pin di panel 2D untuk mengatur koordinat; panel 3D otomatis menyinkronkan posisi secara langsung.</p>

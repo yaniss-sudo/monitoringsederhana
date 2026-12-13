@@ -38,7 +38,7 @@ if (stage) {
 
     // 2. Pencahayaan & Grid Lantai
     scene.add(new THREE.AmbientLight(0xffffff, 0.85));
-    const apLight = new THREE.PointLight(0xe8742c, 20, 24);
+    const apLight = new THREE.PointLight(0xcfa955, 20, 24);
     apLight.position.set(0, 2.4, 0);
     scene.add(apLight);
 
@@ -51,7 +51,7 @@ if (stage) {
     // Zona 3 (r = 4.1): Zona Tolak / Deauth (Blocked)
     const ZONES = [
         { r: 2.0, color: 0x22c55e, opacity: 0.45 },
-        { r: 3.0, color: 0xe8742c, opacity: 0.72 },
+        { r: 3.0, color: 0xcfa955, opacity: 0.72 },
         { r: 4.1, color: 0xef4444, opacity: 0.35 }
     ];
 
@@ -74,7 +74,7 @@ if (stage) {
     const shieldWall = new THREE.Mesh(
         new THREE.CylinderGeometry(3.0, 3.0, 0.55, 64, 1, true),
         new THREE.MeshBasicMaterial({
-            color: 0xe8742c,
+            color: 0xcfa955,
             transparent: true,
             opacity: 0.09,
             side: THREE.DoubleSide,
@@ -92,7 +92,7 @@ if (stage) {
     const apCore = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.54, 0),
         new THREE.MeshStandardMaterial({
-            color: 0xe8742c,
+            color: 0xcfa955,
             emissive: 0x9a3f12,
             emissiveIntensity: 0.65,
             roughness: 0.25,

@@ -44,7 +44,7 @@ body:after {
     padding: 34px; border: 1px solid rgba(126,174,239,.2); border-radius: 22px;
     background: linear-gradient(145deg, rgba(13,31,61,.94), rgba(7,20,42,.97));
     box-shadow: 0 28px 90px rgba(0,0,0,.42), inset 0 1px rgba(255,255,255,.035);
-    
+
 }
 .eyebrow { font-size: 10px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: #65b5ff; }
 h1 { font-size: 25px; letter-spacing: -.05em; margin: 9px 0 7px; font-weight: 800; color: #f2f7ff; }
@@ -88,3 +88,21 @@ h1 { font-size: 25px; letter-spacing: -.05em; margin: 9px 0 7px; font-weight: 80
         padding-left: clamp(48px, 10vw, 160px);
     }
 }
+
+/* AXEN Matte: login solid, emas hanya aksen */
+html, body { background: #0f0f10 !important; }
+body:before, body:after { display: none; }
+#axen-3d-bg { filter: grayscale(.8) brightness(.8); }
+.card { background: #18181a; border-color: #2c2c30; box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 24px 50px rgba(0,0,0,.6); }
+.brand-mark { background: linear-gradient(145deg, #313135, #18181a); border-color: #6a5932; box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 8px 16px rgba(0,0,0,.6); }
+.brand-mark svg, .eyebrow, .secure svg { color: #d9bd76; }
+.brand-name, h1 { color: #f4f4f5; }
+.brand-caption, .desc, .secure { color: #96969d; }
+.field label, .remember { color: #cfcfd4; }
+.field input { background: #111113; border-color: #303035; color: #f4f4f5; box-shadow: inset 0 2px 5px rgba(0,0,0,.45); }
+.field input::placeholder { color: #6f6f77; }
+.field input:focus { border-color: #a98d4a; box-shadow: 0 0 0 3px rgba(207,169,85,.14); }
+.field input:-webkit-autofill { -webkit-box-shadow: 0 0 0 40px #111113 inset; -webkit-text-fill-color: #f4f4f5; }
+.remember input { accent-color: #cfa955; }
+.submit { background: linear-gradient(180deg, #d8ba70, #b0903f); color: #17130a; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 8px 16px rgba(0,0,0,.5); }
+.submit:hover { box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 11px 20px rgba(0,0,0,.55); }

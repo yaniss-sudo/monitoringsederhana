@@ -120,10 +120,13 @@
 
     <!-- Captive Portal -->
     <div class="ax-card ax-card-accent p-5 ax-stat">
-        <div class="ax-stat-badge ax-stat-badge-strong">Captive Portal</div>
+        <div class="flex items-center justify-between mb-3">
+            <div class="ax-stat-badge ax-stat-badge-strong">Captive Portal</div>
+            <div class="text-[10px] font-bold text-muted uppercase tracking-wider">Klien</div>
+        </div>
         <div class="ax-stat-value">{{ $authorizedClients }}</div>
         <div class="ax-stat-foot">Klien yang diizinkan terhubung</div>
-        <a href="{{ route('devices.index') }}" class="ax-btn ax-btn-ghost mt-4 text-xs w-full text-center">Kelola perangkat &rarr;</a>
+        <a href="{{ route('devices.index') }}" class="ax-btn ax-btn-ghost mt-auto text-xs w-full text-center">Kelola perangkat &rarr;</a>
     </div>
 </div>
 
@@ -157,7 +160,7 @@
 
 <!-- Visualisasi Topologi Node 3D -->
 <div class="ax-card overflow-hidden mb-6">
-    <div class="p-4 border-b border-[#38220f] flex flex-wrap items-center justify-between gap-2">
+    <div class="p-4 border-b border-[#29292d] flex flex-wrap items-center justify-between gap-2">
         <div>
             <h2 class="ax-panel-title">Topologi Node 3D</h2>
             <p class="ax-subtitle">Arahkan kursor ke node untuk detail latensi &amp; status koneksi langsung.</p>
@@ -186,7 +189,7 @@
 
 <!-- Ringkasan node terbaru -->
 <div class="ax-card overflow-hidden">
-    <div class="p-4 border-b border-[#38220f] flex flex-wrap items-center justify-between gap-2">
+    <div class="p-4 border-b border-[#29292d] flex flex-wrap items-center justify-between gap-2">
         <div>
             <h2 class="ax-panel-title">Node Terkini</h2>
             <p class="ax-subtitle">Status terbaru setiap node terpantau.</p>

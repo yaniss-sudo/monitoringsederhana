@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#160c08">
+    <meta name="theme-color" content="#0f0f10">
     <meta name="color-scheme" content="dark">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Dashboard') — AXEN</title>
@@ -22,6 +22,8 @@
     </script>
     <link rel="stylesheet" href="{{ asset('css/oversee-fx.css') }}">
     <script src="{{ asset('js/oversee-fx.js') }}" defer></script>
+    <link rel="stylesheet" href="{{ asset('css/axen-motion.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/axen-matte.css') }}">
 </head>
 <body class="min-h-screen flex flex-col">
     <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] ax-btn ax-btn-primary">Lewati ke konten</a>
@@ -49,7 +51,7 @@
                     <span id="alert-badge" class="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-[10px] font-bold text-white text-center leading-4 hidden"></span>
                 </button>
                 <div id="alert-panel" class="ax-card hidden absolute right-0 top-full mt-2 w-80 max-w-[90vw] max-h-96 overflow-y-auto z-50 shadow-2xl">
-                    <div class="px-3 py-2 border-b border-[#38220f] flex items-center justify-between gap-3">
+                    <div class="px-3 py-2 border-b border-[#29292d] flex items-center justify-between gap-3">
                         <span class="ax-panel-title">Notifikasi</span>
                         <label class="flex items-center gap-2 text-xs text-muted cursor-pointer"><input id="toast-toggle" type="checkbox" class="accent-orange-500 w-4 h-4"> Popup kritis</label>
                     </div>
@@ -126,7 +128,7 @@
                         @endforeach
                     </nav>
                 </div>
-                <div class="pt-4 border-t border-[#38220f] mt-6">
+                <div class="pt-4 border-t border-[#29292d] mt-6">
                     @php $me = auth()->user(); $meInitial = mb_strtoupper(mb_substr($me?->name ?? 'A', 0, 1)); @endphp
                     @if($me?->isAdmin())
                         <a href="{{ route('profile.edit') }}" class="flex items-center gap-3 mb-4 rounded-xl p-1 -m-1 hover:bg-white/5" title="Edit profil">
@@ -172,6 +174,7 @@
     </div>
 
     <script src="{{ asset('js/oversee-layout.js') }}" defer></script>
+    <script src="{{ asset('js/axen-motion.js') }}" defer></script>
     @stack('scripts')
     <script src="{{ asset('js/axen-ui.js') }}" defer></script>
 </body>
