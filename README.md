@@ -1,7 +1,11 @@
 # AXEN — ESP32 WIDS & Router Captive Portal
 
 Sistem pemantau keamanan Wi-Fi (*Wireless Intrusion Detection System*), manajemen router, dan *captive portal* voucher berbasis **ESP32** dan **Laravel** (dasbor administrator + API).  
-Setiap ESP32 bertindak sebagai **node** yang mengirim data telemetri ke server Laravel. Server menganalisis trafik, mendeteksi serangan/anomali, mengirim notifikasi Telegram, serta mengatur kebijakan akses dan voucher otomatis yang terintegrasi dengan **WIDS Shop** dan **Payment Gateway Simulator (OCR)**.
+Setiap ESP32 bertindak sebagai **node** yang mengirim data telemetri ke server Laravel. Server menganalisis trafik, mendeteksi serangan/anomali, mengirim notifikasi Telegram, mengatur kebijakan akses router berbasis penguncian node, serta menjadi pusat kendali tata kelola **WIDS Shop** (akun Admin Pengelola toko, penerbitan voucher per node, dan buku besar seluruh nota transaksi) yang terintegrasi dengan **Payment Gateway Simulator (OCR)**.
+
+> **Prasyarat Ekosistem Terkait:** Sebelum menjalankan sistem secara penuh, pastikan dua proyek pendukung berikut juga telah diinstal dan dikonfigurasi:
+> 1. **Payment Gateway Simulator (OCR):** https://github.com/yaniss-sudo/PaymentsMonitoringSederhana
+> 2. **WIDS Shop (Etalase & Panel Mitra Kasir):** https://github.com/yaniss-sudo/monitoringsederhanaLink
 
 ## Daftar isi
 
@@ -16,8 +20,8 @@ Setiap ESP32 bertindak sebagai **node** yang mengirim data telemetri ke server L
 9. [Menjalankan aplikasi](#9-menjalankan-aplikasi)
 10. [Referensi command Artisan](#10-referensi-command-artisan)
 11. [Cara kerja deteksi](#11-cara-kerja-deteksi)
-12. [Mode router, kebijakan akses, dan voucher](#12-mode-router-kebijakan-akses-dan-voucher)
-13. [Integrasi WIDS Shop & Payment Gateway (OCR)](#13-integrasi-wids-shop--payment-gateway-ocr)
+12. [Mode router, kebijakan akses, dan voucher terkunci node](#12-mode-router-kebijakan-akses-dan-voucher-terkunci-node)
+13. [Tata kelola WIDS Shop, stok mitra & Payment Gateway (OCR)](#13-tata-kelola-wids-shop-stok-mitra--payment-gateway-ocr)
 14. [Telegram, server target, insiden, dan denah](#14-telegram-server-target-insiden-dan-denah)
 15. [Peran pengguna](#15-peran-pengguna)
 16. [Referensi API](#16-referensi-api)
@@ -30,7 +34,7 @@ Setiap ESP32 bertindak sebagai **node** yang mengirim data telemetri ke server L
 
 ## 1. Fitur
 
-- **Multi-node**: satu ESP32 = satu node dengan token sendiri. Data, log, konfigurasi, dan baseline anomali dipisah per node.
+- **Multi-node**: satu ESP32 = satu node dengan token sendiri. Data, log, konfigurasi, voucher, dan baseline anomali dipisah per node.
 - **Deteksi serangan Wi-Fi**: deauth/disassoc flood, evil twin / rogue AP, probe flood, beacon flood, auth flood, client flood, perangkat asing.
 - **Detektor anomali adaptif** (median + MAD / z-score) yang belajar dari kondisi normal tiap node.
 - **Sensing CSI**: mendeteksi gerakan dari perubahan *Channel State Information*.
@@ -39,32 +43,35 @@ Setiap ESP32 bertindak sebagai **node** yang mengirim data telemetri ke server L
 - **Insiden terkorelasi**: serangan sama di >= 2 node dalam jendela waktu tertentu digabung menjadi satu insiden.
 - **Notifikasi Telegram** untuk log penting, server DOWN/pulih, node offline/online, dan insiden.
 - **Mode router + Walled Garden + Captive Portal**: ESP32 bertindak sebagai router (STA + SoftAP + NAT) dengan intersepsi DNS, pemblokiran Private DNS (DoT) sebelum login, login voucher `/hotspot/login`, portal cadangan lokal di ESP32 (`/portal-fallback`), kebijakan `open` / `blocklist` / `allowlist`, dan batas jumlah klien.
-- **API Integrasi Toko (`WIDS Shop`) & Otomatisasi Voucher**: penerbitan voucher otomatis secara *end-to-end* begitu bukti transfer pelanggan lolos verifikasi OCR dan *webhook* HMAC-SHA256 dari Payment Gateway, tanpa perlu persetujuan manual admin.
+- **Penguncian Voucher per Node (*Node-Scoped Vouchers*)**: voucher yang diterbitkan melalui WIDS Shop otomatis terikat pada `node_id` lokasi pembelian dan ditolak jika digunakan pada node Wi-Fi lain.
+- **Tata Kelola Pusat WIDS Shop (3-Tier B2B2C)**:
+  - **Admin Master WIDS (`:8000`)**: membuat dan mengelola akun **Admin Pengelola WIDS Shop** (`shop_admins`), serta memantau **Buku Besar Semua Nota** (`shop_invoices`) baik transaksi grosir maupun ritel.
+  - **Sinkronisasi Node & SSO Admin Pengelola**: API untuk mengambil daftar node aktif (`GET /api/shop/nodes`), memverifikasi kredensial Admin Pengelola toko (`POST /api/shop/admins/login`), dan mencatat seluruh salinan nota (`POST /api/shop/invoices`).
 - **Denah gedung**: unggah gambar denah, tempatkan penanda node, warna berubah sesuai status.
 - **Dasbor gelap responsif** (HP, tablet, desktop), pencarian menu `Ctrl+K`, lonceng notifikasi, dan manajemen profil admin.
-- **Dua peran**: `admin` dan `viewer`.
+- **Dua peran internal WIDS**: `admin` (Admin Master) dan `viewer`.
 
 ## 2. Arsitektur
 
 ```text
-  Klien Wi-Fi ──► [ ESP32 Node ]  ──(HTTP, Bearer token node)──►  [ OVERSEE :8000 ] (Publik / Tunnel)
-                   • Sniffer 802.11                                 • API ingest & WIDS
-                   • CSI motion sensing                             • AnomalyDetector & Correlator
-                   • Ping/TCP target check                          • Router Policy & Portal Login
-                   • Router + NAT + Walled Garden                   • TelegramNotifier & Dasbor
-                   • Fallback portal (:80)                                 ▲
-                         ▲                                                 │ (Bearer WIDS_SHOP_API_KEY)
+  Klien Wi-Fi ──► [ ESP32 Node ]  ──(HTTP, Bearer token node)──►  [ OVERSEE / WIDS :8000 ] (Admin Master)
+- Sniffer 802.11                                 • API ingest, WIDS & AnomalyDetector
+- CSI motion sensing                             • Router Policy & Captive Portal Login
+- Ping/TCP target check                          • Penerbitan Voucher Terkunci Node
+- Router + NAT + Walled Garden                   • Manajemen Akun Admin Pengelola Toko
+- Fallback portal (:80)                          • Buku Besar Semua Nota (Grosir & Ritel)
+                         ▲                                                 ▲
                          └──── kebijakan akses & daftar target ◄───────────┤
-                                                                           │
-  Pembeli ──────────────────────────────────────────────────────►  [ WIDS Shop :8080 ] (Publik / Tunnel)
-            • Katalog paket & pemesanan                                    │
-            • Unggah bukti bayar & tampilkan voucher otomatis              │ (127.0.0.1 / Private API)
+                                                                           │ (Bearer WIDS_SHOP_API_KEY)
+  Pelanggan & Mitra Kasir ──────────────────────────────────────►  [ WIDS Shop :8080 ] (Pengelola & Mitra)
+- Pelanggan: cek stok node & pesan paket                        │ • Verifikasi KYC Kasir (1 Kasir = 1 Node)
+- Mitra Kasir: request kuota stok & jual voucher                │ • Manajemen Kuota Stok & Buku Kas Mitra
+- Admin Pengelola: setujui kasir & alokasi stok                 │ (127.0.0.1 / Private API)
                                                                            ▼
                                                                    [ Payment Gateway :8090 ] (Privat)
-                                                                    • Tesseract OCR bukti transfer
-                                                                    • Validasi nominal & akun kasir
-                                                                    • Anti-duplikat SHA-256
-                                                                    • Webhook HMAC-SHA256 -> :8080
+- Tesseract OCR bukti transfer
+- Validasi nominal & anti-duplikat SHA-256
+- Webhook HMAC-SHA256 -> :8080
 ```
 
 Alur singkat:
@@ -72,9 +79,14 @@ Alur singkat:
 1. ESP32 mengirim sampel (CSI, WIDS, kualitas link, hasil cek server) ke `POST /api/wifi-sensing` sekitar 2 kali per detik.
 2. Laravel memvalidasi, menyimpan, menjalankan aturan tetap dan `AnomalyDetector`, lalu membuat `SecurityLog`.
 3. `IncidentCorrelator` menggabungkan log sejenis dari beberapa node menjadi satu insiden.
-4. Log/insiden penting dikirim ke Telegram dan tampil di dasbor.
-5. Pada mode router, ESP32 mengambil kebijakan akses dari `GET /api/node/policy` setiap 2 detik dan melaporkan klien lewat `POST /api/node/clients`.
-6. Pembeli memesan paket dan mengunggah bukti pembayaran di **WIDS Shop (`:8080`)**. Toko meneruskannya secara privat ke **Payment Gateway (`127.0.0.1:8090`)** untuk dipindai oleh Tesseract OCR (memeriksa kata kunci transaksi, kecocokan nominal, dan akun kasir resmi). Jika valid, gateway menandai transaksi `SETTLED` dan mengirim *webhook* bertanda tangan HMAC-SHA256 ke `:8080`, yang kemudian langsung memanggil `POST /api/shop/vouchers` di **OVERSEE (`:8000`)** untuk menerbitkan kode voucher secara instan.
+4. Pada mode router, ESP32 mengambil kebijakan akses dari `GET /api/node/policy` setiap 2 detik dan melaporkan klien lewat `POST /api/node/clients`.
+5. **Tata Kelola Toko & Mitra**:
+   - **Admin Master WIDS (`:8000`)** membuat akun **Admin Pengelola WIDS Shop** di menu *wids-shop → Admin Pengelola*.
+   - **Mitra Kasir** mendaftar di **WIDS Shop (`:8080`)** (melampirkan KTP & foto diri), diverifikasi oleh Admin Pengelola, dan ditetapkan pada **1 Node** khusus.
+   - **Mitra Kasir** mengajukan kuota stok voucher + bukti bayar ke Admin Pengelola; setelah disetujui, kuota stok bertambah dan salinan **Nota Grosir** otomatis terkirim ke `POST /api/shop/invoices` di **WIDS Master (`:8000`)**.
+6. **Pembelian Pelanggan**:
+   - Pelanggan memilih paket & lokasi Node di **WIDS Shop (`:8080`)** (sistem memeriksa ketersediaan stok kuota pada Node tersebut).
+   - Setelah pembayaran lunas (via Payment Gateway OCR `:8090`, konfirmasi transfer, atau tunai *walk-in*), toko memotong 1 stok kuota mitra kasir node terkait, memanggil `POST /api/shop/vouchers` dengan `node_code` ke **WIDS (`:8000`)** untuk menerbitkan voucher terkunci node, dan mengirim **Nota Ritel** ke buku besar WIDS Master.
 
 ## 3. Kebutuhan
 
@@ -99,20 +111,22 @@ Alur singkat:
 ```text
 app/
   Console/Commands/     wids:user-create, wids:node-create, wids:watch
-  Http/Controllers/     Dashboard, Voucher, ShopApi, Device, Server, Incident, Map, Profile, dst.
+  Http/Controllers/     Dashboard, Voucher, ShopApi, ShopGovernance, Device, Server, Incident, Map, Profile, dst.
   Http/Middleware/      AuthenticateNode (token ESP32), AuthenticateShop (API key toko), EnsureAdmin
-  Models/               Node, WifiWave, SecurityLog, Device, Voucher, Server, Incident, ...
+  Models/               Node, WifiWave, SecurityLog, Device, Voucher, ShopAdmin, ShopInvoice, Server, Incident, ...
   Services/             AnomalyDetector, IncidentCorrelator, ServerMonitor, TelegramNotifier
 config/
   wids.php              Ambang batas dan opsi WIDS (bisa diubah lewat .env)
   wids_shop.php         Konfigurasi API key & integrasi WIDS Shop
-database/migrations/    Skema database (termasuk external_ref pada vouchers)
-resources/views/        Halaman dasbor OVERSEE, portal voucher (/hotspot/login), login admin
+database/migrations/    Skema database (termasuk node_id/external_ref pada vouchers, shop_admins, shop_invoices)
+resources/views/
+  pages/                Dasbor OVERSEE, vouchers, nodes, shop-admins, shop-invoices, dst.
+  portal/               Captive portal login (/hotspot/login) & halaman sukses
 routes/
-  web.php               Dasbor admin dan portal login hotspot
+  web.php               Dasbor admin master dan portal login hotspot
   api.php               API ingest node + API baca dasbor
   router_api.php        API mode router (kebijakan, klien, verifikasi voucher)
-  shop_api.php          API penerbitan & pengecekan voucher untuk WIDS Shop
+  shop_api.php          API node, SSO pengelola, penerbitan voucher & pencatatan nota untuk WIDS Shop
 kode untuk esp32/       Firmware ESP32 (.ino)
 untuk testing/          Skrip simulasi tanpa ESP32 (curl)
 tests/                  Pengujian PHPUnit (Feature & Unit)
@@ -197,14 +211,18 @@ Setelah mengubah `.env`, jalankan `php artisan config:clear`.
 
 ## 7. Membuat akun dan node
 
-### Akun dasbor
+### Akun dasbor WIDS Master
 
 ```bash
-php artisan wids:user-create admin@contoh.com --name="Admin" --role=admin
-php artisan wids:user-create tamu@contoh.com  --name="Tamu"  --role=viewer
+php artisan wids:user-create admin@contoh.com --name="Admin Master" --role=admin
+php artisan wids:user-create tamu@contoh.com  --name="Tamu"         --role=viewer
 ```
 
 Kata sandi diminta secara interaktif (minimal 8 karakter).
+
+### Akun Admin Pengelola WIDS Shop
+
+Dibuat langsung oleh **Admin Master** melalui dasbor web WIDS (`http://<IP-server>:8000/shop-admins`) pada menu **wids-shop → Admin Pengelola**. Akun ini digunakan pengelola untuk login ke panel admin **WIDS Shop (`:8080/admin/login`)**.
 
 ### Node ESP32
 
@@ -244,14 +262,14 @@ Firmware ada di `kode untuk esp32/esp32_router_wids.ino`.
 3. Pilih board ESP32 yang sesuai, lalu **Upload**.
 4. Buka Serial Monitor. Jika muncul pesan `Token ditolak (401)`, periksa `NODE_TOKEN` dan status node di dasbor.
 
-> **Jangan commit token dan sandi Wi-Fi ke repositori.** Simpan nilai rahasia di file terpisah (mis. `secrets.h`) yang masuk `.gitignore`.
+>  Simpan nilai rahasia di file terpisah (mis. `secrets.h`) yang masuk `.gitignore`.
 
 ## 9. Menjalankan aplikasi
 
 Gunakan beberapa terminal:
 
 ```bash
-# Terminal 1 — server OVERSEE (gunakan 0.0.0.0 agar ESP32, WIDS Shop, dan klien bisa menjangkau)
+# Terminal 1 — server OVERSEE / WIDS Master (gunakan 0.0.0.0 agar ESP32, WIDS Shop, dan klien bisa menjangkau)
 php artisan serve --host=0.0.0.0 --port=8000
 
 # Terminal 2 — pengawas node offline/online dan notifikasinya
@@ -277,7 +295,7 @@ user=www-data
 
 | Command | Fungsi |
 |---|---|
-| `php artisan wids:user-create {email} [--name=] [--role=admin\|viewer]` | Membuat akun dasbor. Kata sandi diminta interaktif. |
+| `php artisan wids:user-create {email} [--name=] [--role=admin\|viewer]` | Membuat akun dasbor WIDS. Kata sandi diminta interaktif. |
 | `php artisan wids:node-create {name} [--location=] [--adopt-legacy]` | Membuat node dan menampilkan token sekali. `--adopt-legacy` memindahkan data lama tanpa node ke node ini. |
 | `php artisan wids:watch [--interval=3] [--once]` | Mengawasi node. Mencatat insiden dan mengirim Telegram saat node offline atau kembali online. `--once` menjalankan satu putaran lalu berhenti. |
 | `php artisan migrate` | Menjalankan migrasi database. |
@@ -330,7 +348,7 @@ Log kategori `DEAUTH_FLOOD`, `EVIL_TWIN_AP`, `PROBE_FLOOD`, atau `BEACON_FLOOD` 
 
 Menu **Configuration** menyimpan profil per node: SSID/BSSID target, kanal, ambang CSI (bawaan `3.87`), batas DoS (bawaan `15`), dan interval sampling (bawaan `20`). Hanya satu profil aktif per node.
 
-## 12. Mode router, kebijakan akses, dan voucher
+## 12. Mode router, kebijakan akses, dan voucher terkunci node
 
 Pada mode router, ESP32 memancarkan AP sendiri (`192.168.50.1`), melakukan NAT, memblokir DNS eksternal/DoT untuk klien yang belum terotorisasi (*Walled Garden*), dan mengarahkan klien ke captive portal OVERSEE.
 
@@ -353,23 +371,23 @@ A|AA:BB:CC:DD:EE:FF      # diizinkan
 B|AA:BB:CC:DD:EE:FF      # diblokir
 ```
 
-### Voucher & Portal Login
+### Voucher Terkunci Node & Portal Login
 
-1. Admin dapat membuat voucher secara manual di menu **Vouchers** (1–50 per sekali buat, durasi 5–10.080 menit, kode 6 karakter) atau diterbitkan otomatis melalui **WIDS Shop**.
+1. Admin Master dapat membuat voucher secara manual di menu **Vouchers** (opsional terikat pada `node_id` tertentu), atau diterbitkan otomatis melalui **WIDS Shop** yang selalu menyertakan `node_code`.
 2. Klien terhubung ke AP ESP32 dan dialihkan ke `/hotspot/login?mac=XX:XX:XX:XX:XX:XX` (atau dapat memakai `/portal-fallback` di `http://192.168.50.1` bila *AP Isolation* hotspot HP aktif).
-3. Klien memasukkan kode voucher. Pada pemakaian pertama voucher **dikunci ke satu MAC** dan masa aktif mulai berjalan.
-4. Perangkat lain yang mencoba memakai voucher yang sama ditolak.
-5. Setelah masa aktif habis, `GET /api/node/policy` otomatis mengubah status voucher menjadi `expired` dan mengembalikan perangkat dari `allowed` ke `pending`.
+3. **Validasi Penguncian Node (`node_id`)**: baik melalui API fallback `POST /api/portal/verify` maupun form web `POST /hotspot/login`, sistem memeriksa kecocokan antara `node_id` pemilik voucher dengan node tempat perangkat klien terhubung. Voucher milik Node A tidak dapat digunakan pada Node B.
+4. Pada pemakaian pertama yang sah, voucher **dikunci ke satu MAC** dan masa aktif mulai berjalan. Perangkat lain yang mencoba memakai kode voucher yang sama akan ditolak.
+5. Setelah masa aktif habis, `GET /api/node/policy` otomatis mengubah status voucher menjadi `expired` dan mengembalikan perangkat dari `allowed` ke `pending` khusus pada node terkait.
 
 Status voucher: `unused`, `active`, `expired`. Admin dapat mencabut (*revoke*), menghapus, atau membersihkan voucher kedaluwarsa di menu **Vouchers**.
 
-## 13. Integrasi WIDS Shop & Payment Gateway (OCR)
+## 13. Tata kelola WIDS Shop, stok mitra & Payment Gateway (OCR)
 
-**OVERSEE (`:8000`)** bertindak sebagai pusat otoritas voucher dan jaringan, sedangkan transaksi pelanggan ditangani oleh **WIDS Shop (`:8080`)** dan **Payment Gateway Simulator (`127.0.0.1:8090`)**:
+**OVERSEE (`:8000`)** bertindak sebagai pusat otoritas jaringan, generator kode voucher, dan pengawas tata kelola (**Admin Master**), sedangkan operasional niaga dijalankan oleh **WIDS Shop (`:8080`)** dan **Payment Gateway Simulator (`127.0.0.1:8090`)**:
 
 1. **Topologi Layanan:**
-   - **OVERSEE (`:8000`)** & **WIDS Shop (`:8080`)**: diekspos ke klien (lokal maupun via Cloudflare Tunnel).
-   - **Payment Gateway (`127.0.0.1:8090`)**: berjalan privat di `localhost` server dan hanya dihubungi oleh backend WIDS Shop (tidak pernah diakses langsung oleh klien).
+   - **OVERSEE (`:8000`)** & **WIDS Shop (`:8080`)**: diekspos ke klien/mitra (lokal maupun via Cloudflare Tunnel).
+   - **Payment Gateway (`127.0.0.1:8090`)**: berjalan privat di `localhost` server dan hanya dihubungi oleh backend WIDS Shop.
 2. **Sinkronisasi API Key:**
    Buat API key acak 48 karakter heksadesimal:
    ```bash
@@ -381,11 +399,11 @@ Status voucher: `unused`, `active`, `expired`. Admin dapat mencabut (*revoke*), 
    ```
    Lalu jalankan `php artisan config:clear` di kedua aplikasi.
 3. **Walled Garden ESP32:**
-   Pastikan port `8080` (`SHOP_PORT`) diizinkan pada *Walled Garden* ESP32 agar klien yang belum memiliki voucher dapat mengakses etalase toko dan mengunggah bukti transfer.
-4. **Alur Penerbitan Otomatis:**
-   - Pelanggan mengunggah bukti bayar di **WIDS Shop (`:8080`)**.
-   - Backend toko meneruskannya ke **Payment Gateway (`127.0.0.1:8090`)** untuk divalidasi oleh Tesseract OCR (keunikan file SHA-256, kata kunci transaksi, nominal, dan kecocokan akun kasir resmi).
-   - Setelah terverifikasi, gateway mengirimkan *webhook* HMAC-SHA256 ke `:8080`, dan toko langsung memanggil `POST /api/shop/vouchers` di **OVERSEE** dengan `external_ref` (kode pesanan) sehingga kode voucher terbit otomatis dan idempoten (tidak pernah terbit ganda).
+   Pastikan port `8080` (`SHOP_PORT`) diizinkan pada *Walled Garden* ESP32 agar pelanggan yang belum memiliki voucher dapat mengakses etalase toko, mengecek ketersediaan stok per node, dan mengunggah bukti pembayaran.
+4. **Hierarki 3 Peran & Arus Nota ke WIDS Master:**
+   - **Admin Master WIDS (`:8000`)**: membuat akun **Admin Pengelola WIDS Shop** di `/shop-admins` serta memantau seluruh rekap transaksi grosir dan ritel di `/shop-invoices`.
+   - **Admin Pengelola WIDS Shop (`:8080`)**: login menggunakan akun yang dibuatkan Admin Master, memverifikasi identitas KYC pendaftar mitra kasir (NIK, alamat, foto KTP, foto diri), menetapkan **1 Node** untuk setiap mitra kasir aktif (`1 Kasir = 1 Node`), serta menyetujui pengajuan stok voucher dari kasir sesuai nominal pembayaran yang diterima.
+   - **Mitra Kasir (`:8080`)**: mengajukan permintaan kuota voucher ke Admin Pengelola (mencatat **Nota Grosir** ke WIDS Master), melayani penjualan pelanggan pada Node miliknya dengan pemotongan stok otomatis (mencatat **Nota Ritel** ke WIDS Master), dan memantau buku kas pemasukan vs pengeluaran.
 
 ## 14. Telegram, server target, insiden, dan denah
 
@@ -417,7 +435,7 @@ Folder `public/uploads` harus bisa ditulis web server.
 
 ## 15. Peran pengguna
 
-| Aksi | `viewer` | `admin` |
+| Aksi | `viewer` | `admin` (Master) |
 |---|:---:|:---:|
 | Melihat dasbor, log, insiden, denah | ✅ | ✅ |
 | Ekspor log | ✅ | ✅ |
@@ -425,6 +443,8 @@ Folder `public/uploads` harus bisa ditulis web server.
 | Hapus / selesaikan log dan insiden | ❌ | ✅ |
 | Kelola perangkat dan voucher | ❌ | ✅ |
 | Kelola node, denah, Telegram, profil akun | ❌ | ✅ |
+| Buat & kelola akun **Admin Pengelola WIDS Shop** | ❌ | ✅ |
+| Lihat **Buku Besar Semua Nota** (Grosir & Ritel) | ❌ | ✅ |
 
 Percobaan login dibatasi **5 kali per menit** per kombinasi IP + email.
 
@@ -438,15 +458,18 @@ Percobaan login dibatasi **5 kali per menit** per kombinasi IP + email.
 | `GET` | `/api/node/targets` | Mengambil daftar server target |
 | `GET` | `/api/node/policy` | Mengambil kebijakan akses (mode router) & mencabut voucher kedaluwarsa |
 | `POST` | `/api/node/clients` | Melaporkan klien terhubung, yang ditolak, dan statistik serangan sisi AP |
-| `POST` | `/api/portal/verify` | Verifikasi voucher dari fallback portal ESP32 |
-| `GET` | `/api/portal/active-clients` | Sinkronisasi daftar MAC aktif |
+| `POST` | `/api/portal/verify` | Verifikasi voucher dari fallback portal ESP32 (validasi `node_id`) |
+| `GET` | `/api/portal/active-clients` | Sinkronisasi daftar MAC aktif khusus node pemanggil |
 
 ### Dipanggil WIDS Shop (header `Authorization: Bearer <WIDS_SHOP_API_KEY>`, batas 300 permintaan/menit)
 
 | Metode | Endpoint | Fungsi |
 |---|---|---|
-| `POST` | `/api/shop/vouchers` | Menerbitkan voucher baru secara idempoten (`duration_minutes`, `external_ref`, `note`) |
+| `GET` | `/api/shop/nodes` | Mengambil daftar node aktif (`code`, `name`) |
+| `POST` | `/api/shop/admins/login` | Memverifikasi kredensial login **Admin Pengelola WIDS Shop** |
+| `POST` | `/api/shop/vouchers` | Menerbitkan voucher idempoten terkunci node (`reference`, `duration_minutes`, `node_code`) |
 | `GET` | `/api/shop/vouchers/{code}` | Memeriksa status (`unused`, `active`, `expired`) dan sisa detik voucher |
+| `POST` | `/api/shop/invoices` | Mencatat salinan nota transaksi grosir (`wholesale`) maupun ritel (`retail`) ke buku besar WIDS Master |
 
 ### Dipanggil dasbor (wajib login)
 
@@ -494,13 +517,15 @@ NODE_TOKEN_A=wids_aaa NODE_TOKEN_B=wids_bbb ./test-fitur-baru.sh korelasi
 - Buka `/logs` tanpa login harus dialihkan ke `/login`.
 - Login sebagai `viewer`, coba hapus log: harus **403**.
 - Matikan satu ESP32: kartu node-nya menjadi **Offline** dalam beberapa detik, node lain tetap **Online** (pastikan `wids:watch` berjalan).
+- Coba masukkan kode voucher yang diterbitkan untuk **Node A** melalui klien yang terhubung ke **Node B**: sistem harus menolak dengan pesan bahwa voucher hanya berlaku di lokasi Node A.
 
 ## 18. Troubleshooting
 
 | Gejala | Penyebab / solusi |
 |---|---|
 | ESP32 menerima `401` | `NODE_TOKEN` salah, node nonaktif, atau node dihapus. Buat token baru. |
-| WIDS Shop gagal menerbitkan voucher | `WIDS_SHOP_API_KEY` di `.env` OVERSEE dan WIDS Shop tidak cocok, atau port `8000` belum jalan. |
+| WIDS Shop gagal mengambil node / menerbitkan voucher / mencatat nota | `WIDS_SHOP_API_KEY` di `.env` OVERSEE dan WIDS Shop tidak cocok, atau port `8000` belum jalan. |
+| Voucher ditolak dengan pesan lokasi tidak sesuai | Voucher terikat pada `node_id` tertentu saat dibeli di WIDS Shop; pastikan klien terhubung ke SSID/Node yang dipilih saat membeli. |
 | ESP32 tidak bisa menjangkau server | Jalankan `artisan serve --host=0.0.0.0`, cek firewall dan IP di firmware. |
 | Klien gagal membuka portal login | Pastikan *Private DNS* di HP klien mati/otomatis, atau gunakan `/portal-fallback` di `http://192.168.50.1`. |
 | `attempt to write a readonly database` | File dan folder `database/` harus bisa ditulis user web server: `chmod -R ug+rw database`. |
@@ -517,8 +542,9 @@ NODE_TOKEN_A=wids_aaa NODE_TOKEN_B=wids_bbb ./test-fitur-baru.sh korelasi
 Yang sudah diterapkan:
 
 - Token node dan API key toko diautentikasi lewat header `Authorization: Bearer`, dibatasi 300 permintaan/menit.
-- Dasbor administrator dan API baca wajib login; ubah/hapus hanya untuk admin.
+- Dasbor administrator dan API baca wajib login; ubah/hapus dan tata kelola toko hanya untuk admin master.
 - Login dibatasi 5 percobaan/menit.
+- Voucher dari WIDS Shop terkunci pada `node_id` spesifik dan terikat pada satu alamat MAC pada penggunaan pertama.
 - Input ESP32 divalidasi ketat; panel notifikasi memakai `textContent` (bukan `innerHTML`) sehingga aman dari XSS lewat MAC/BSSID.
 - Unggahan denah hanya PNG/JPG/WebP dengan nama file tetap.
 - Hasil cek server hanya diterima untuk server milik node pengirim token.
@@ -539,8 +565,3 @@ Yang perlu Anda lakukan sebelum demo atau penggunaan nyata:
 - Deteksi berbasis sniffer 802.11 pada ESP32 terbatas pada satu kanal pada satu waktu.
 - Kode voucher 6 karakter cocok untuk penggunaan skala kecil/demo; untuk penggunaan luas, tambahkan pembatasan percobaan pada portal (`/hotspot/login`) dan perpanjang kode.
 - Proyek ini ditujukan untuk memantau dan mengamankan jaringan **milik sendiri**.
-
-
-Sebelum menggunakan, Terlebih dahulu lakukan instalasi Projec berikut :
-1. https://github.com/yaniss-sudo/PaymentsMonitoringSederhana
-2. https://github.com/yaniss-sudo/monitoringsederhanaLink
