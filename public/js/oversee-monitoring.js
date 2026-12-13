@@ -66,115 +66,109 @@
         }
     }
 
+    function bar(cx, x, y, bw, bh, fill) {
+        if (bh <= 0) return;
+        cx.fillStyle = fill;
+        cx.beginPath();
+        cx.roundRect(x, y, bw, bh, Math.min(4, bw / 2, bh));
+        cx.fill();
+    }
+
+    function hatch(cx) {
+        const p = document.createElement('canvas');
+        p.width = p.height = 8;
+        const g = p.getContext('2d');
+        g.fillStyle = '#4a4a4e';
+        g.fillRect(0, 0, 8, 8);
+        g.strokeStyle = '#5c5c61';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(-2, 10);
+        g.lineTo(10, -2);
+        g.stroke();
+        return cx.createPattern(p, 'repeat');
+    }
+
     function drawChart(history) {
         const m = METRICS[currentMetric];
         const { w, h } = setupCanvas(canvas, ctx);
-        const padL = 46, padR = 14, padT = 26, padB = 26;
+        const padL = 46, padR = 14, padT = 14, padB = 48;
         const plotW = w - padL - padR, plotH = h - padT - padB;
         ctx.clearRect(0, 0, w, h);
 
         const values = history.map(d => num(d[currentMetric]));
         const maxData = Math.max(m.min, Math.ceil(Math.max(0, ...values, m.ref ? m.ref * 1.2 : 0) * 1.2));
         document.getElementById('chart-scale').textContent = 'Skala Y: ' + maxData;
+        const getY = v => padT + plotH - (Math.min(v, maxData) / maxData) * plotH;
 
-        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.font = '10px Inter, sans-serif';
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = '#303034';
+        ctx.setLineDash([4, 5]);
         for (let r = 0; r <= 5; r++) {
-            const y = padT + (plotH / 5) * r;
-            ctx.strokeStyle = r === 5 ? 'rgba(130,170,225,.30)' : 'rgba(130,170,225,.11)';
-            ctx.lineWidth = 1;
+            const v = (maxData / 5) * r, y = getY(v);
             ctx.beginPath();
             ctx.moveTo(padL, y);
             ctx.lineTo(padL + plotW, y);
             ctx.stroke();
-            ctx.fillStyle = '#829bbc';
+            ctx.fillStyle = '#8b8b93';
             ctx.textAlign = 'right';
-            ctx.fillText((maxData - (maxData / 5) * r).toFixed(maxData < 10 ? 1 : 0), padL - 8, y + 3);
+            ctx.fillText(v.toFixed(maxData < 10 ? 1 : 0), padL - 8, y + 3);
         }
+        ctx.setLineDash([]);
 
         if (history.length < 2) {
-            ctx.fillStyle = '#a8bfdc';
+            ctx.fillStyle = '#a1a1aa';
             ctx.textAlign = 'center';
             ctx.font = '600 11px Inter, sans-serif';
-            ctx.fillText('Menunggu data dari node', padL + plotW / 2, padT + plotH / 2 - 4);
-            ctx.font = '10px "JetBrains Mono", monospace';
-            ctx.fillStyle = '#6f89ad';
-            ctx.fillText('Grafik akan muncul saat telemetri diterima', padL + plotW / 2, padT + plotH / 2 + 17);
+            ctx.fillText('Menunggu data dari node', padL + plotW / 2, padT + plotH / 2);
             return;
         }
 
-        const getY = v => padT + plotH - (Math.min(v, maxData) / maxData) * plotH;
-        const stepX = plotW / (history.length - 1);
-        const pts = values.map((v, i) => ({ x: padL + i * stepX, y: getY(v) }));
+        // Ringkas sampel jadi maksimal N kelompok; nilai = puncak, supaya lonjakan tidak hilang.
+        const count = Math.min(history.length, Math.max(4, Math.min(14, Math.floor(plotW / 40))));
+        const groups = Array.from({ length: count }, (_, i) => {
+            const from = Math.floor(i * history.length / count);
+            const to = Math.floor((i + 1) * history.length / count);
+            return { v: Math.max(...values.slice(from, to)), time: history[to - 1].time || '' };
+        });
+        const slot = plotW / count, bw = Math.min(18, slot * 0.34), gray = hatch(ctx);
+        const every = Math.max(1, Math.ceil(46 / slot));
 
-        const every = Math.max(1, Math.ceil(history.length / 6));
-        ctx.fillStyle = '#829bbc';
-        ctx.textAlign = 'center';
-        history.forEach((d, i) => {
-            if (i % every === 0 || i === history.length - 1) {
-                ctx.fillText(d.time || '', pts[i].x, padT + plotH + 16);
+        groups.forEach((g, i) => {
+            const before = groups.slice(Math.max(0, i - 5), i);
+            const avg = before.length ? before.reduce((s, o) => s + o.v, 0) / before.length : g.v;
+            const mid = padL + slot * i + slot / 2, base = padT + plotH;
+            bar(ctx, mid - bw - 1.5, getY(avg), bw, base - getY(avg), gray);
+            bar(ctx, mid + 1.5, getY(g.v), bw, base - getY(g.v), m.ref && g.v >= m.ref ? '#ef4b5f' : '#ee7a3b');
+            if ((count - 1 - i) % every === 0) {
+                ctx.fillStyle = '#8b8b93';
+                ctx.textAlign = 'center';
+                ctx.fillText(g.time, mid, base + 16);
             }
         });
 
-        const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
-        grad.addColorStop(0, 'rgba(28,133,255,0.34)');
-        grad.addColorStop(1, 'rgba(28,133,255,0.015)');
-        ctx.save();
-        smoothLine(ctx, pts);
-        ctx.lineTo(pts[pts.length - 1].x, padT + plotH);
-        ctx.lineTo(pts[0].x, padT + plotH);
-        ctx.closePath();
-        ctx.fillStyle = grad;
-        ctx.fill();
-        ctx.restore();
-
         if (m.ref) {
-            const yRef = getY(m.ref);
-            ctx.strokeStyle = '#D97706';
-            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = '#d9bd76';
             ctx.setLineDash([5, 4]);
             ctx.beginPath();
-            ctx.moveTo(padL, yRef);
-            ctx.lineTo(padL + plotW, yRef);
+            ctx.moveTo(padL, getY(m.ref));
+            ctx.lineTo(padL + plotW, getY(m.ref));
             ctx.stroke();
             ctx.setLineDash([]);
         }
 
-        ctx.lineJoin = 'round';
-        ctx.lineCap = 'round';
-        ctx.strokeStyle = '#2697ff';
-        ctx.lineWidth = 2.4;
-        smoothLine(ctx, pts);
-        ctx.stroke();
-
-        pts.forEach((p, i) => {
-            const over = m.ref && values[i] >= m.ref;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, over ? 4 : 2, 0, Math.PI * 2);
-            ctx.fillStyle = over ? '#ff718e' : '#67bdff';
-            ctx.fill();
-        });
-
-        let lx = padL;
-        const ly = 8;
+        const legend = [['#5c5c61', 'Rata-rata sebelumnya'], ['#ee7a3b', m.label]];
+        if (m.ref) legend.push(['#d9bd76', 'Batas ' + m.ref]);
         ctx.font = '11px Inter, sans-serif';
         ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        const legend = [{ color: '#2697ff', label: m.label, dash: false }];
-        if (m.ref) legend.push({ color: '#D97706', label: m.refLabel, dash: true });
-        legend.forEach(it => {
-            ctx.strokeStyle = it.color;
-            ctx.lineWidth = 2;
-            ctx.setLineDash(it.dash ? [4, 3] : []);
-            ctx.beginPath();
-            ctx.moveTo(lx, ly);
-            ctx.lineTo(lx + 16, ly);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            ctx.fillStyle = '#a9bfdc';
-            ctx.fillText(it.label, lx + 20, ly + 1);
-            lx += 20 + ctx.measureText(it.label).width + 18;
+        let lx = Math.max(8, (w - legend.reduce((s, l) => s + ctx.measureText(l[1]).width + 30, 0)) / 2);
+        legend.forEach(([color, label]) => {
+            bar(ctx, lx, h - 14, 9, 9, color);
+            ctx.fillStyle = '#a1a1aa';
+            ctx.fillText(label, lx + 14, h - 6);
+            lx += ctx.measureText(label).width + 30;
         });
-        ctx.textBaseline = 'alphabetic';
     }
 
     /* ---------- Panel angka & anomali ---------- */
@@ -262,42 +256,16 @@
         const cx = c.getContext('2d');
         const { w, h } = setupCanvas(c, cx);
         cx.clearRect(0, 0, w, h);
-        const pad = 4;
-        if (!online || series.length < 2) {
-            cx.strokeStyle = 'rgba(103,189,255,.42)';
-            cx.lineWidth = 1;
-            cx.beginPath();
-            cx.moveTo(pad, h - pad);
-            cx.lineTo(w - pad, h - pad);
-            cx.stroke();
-            return;
+        const pad = 6, n = 24, slot = (w - 2 * pad) / n;
+        const data = online ? series.slice(-n) : [];
+        const max = Math.max(5, ...data);
+        for (let i = 0; i < n; i++) {
+            const v = data[i - (n - data.length)];
+            const bh = v === undefined ? 3 : Math.max(3, (h - 2 * pad) * v / max);
+            bar(cx, pad + i * slot + 1, h - pad - bh, Math.max(1, slot - 2), bh, v === undefined ? '#323236' : '#ee7a3b');
         }
-        const max = Math.max(5, ...series);
-        const step = (w - 2 * pad) / (series.length - 1);
-        const pts = series.map((v, i) => ({ x: pad + i * step, y: pad + (h - 2 * pad) * (1 - v / max) }));
-
-        const area = cx.createLinearGradient(0, pad, 0, h - pad);
-        area.addColorStop(0, 'rgba(35,145,255,.34)');
-        area.addColorStop(1, 'rgba(35,145,255,.015)');
-        cx.save();
-        smoothLine(cx, pts);
-        cx.lineTo(pts[pts.length - 1].x, h - pad);
-        cx.lineTo(pts[0].x, h - pad);
-        cx.closePath();
-        cx.fillStyle = area;
-        cx.fill();
-        cx.restore();
-
-        cx.lineJoin = 'round';
-        cx.lineCap = 'round';
-        cx.strokeStyle = '#39a5ff';
-        cx.lineWidth = 2;
-        cx.shadowColor = 'rgba(35,145,255,.28)';
-        cx.shadowBlur = 5;
-        smoothLine(cx, pts);
-        cx.stroke();
-        cx.shadowBlur = 0;
     }
+
 
     async function pollOverview() {
         try {
