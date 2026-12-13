@@ -16,6 +16,8 @@
         }
     }
     </script>
+    <link rel="stylesheet" href="{{ asset('css/oversee-fx.css') }}">
+    <script src="{{ asset('js/oversee-fx.js') }}" defer></script>
 </head>
 <body>
     <canvas id="axen-3d-bg" aria-hidden="true"></canvas>

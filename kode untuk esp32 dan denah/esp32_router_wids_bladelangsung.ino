@@ -38,7 +38,7 @@ const char* AP_PASS = "";
 const uint8_t AP_HW_MAX_CLIENTS = 8;
 const bool AP_HIDDEN = false;
 
-const char* API_BASE   = "https://provider-slots-christine-desirable.trycloudflare.com/api";
+const char* API_BASE   = "https://now-seem-nurses-stories.trycloudflare.com/api";
 const char* NODE_TOKEN = "wids_46cbad9aec0f41bb44657687f648ac49a6b9ceccc214e1dd";
 
 const bool DENY_ALL_WITHOUT_POLICY = false;
@@ -578,52 +578,74 @@ void handlePortalPage(const String& errMsg = "") {
   String macText = found ? macStr(cMac) : "-";
 
   String html;
-  html.reserve(6600);
+  html.reserve(8200);
   html += F(R"rawliteral(<!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#060e20">
+<meta name="theme-color" content="#b9501f">
 <title>Login Voucher — AXEN</title>
 <style>
 *{box-sizing:border-box}
-body{min-height:100vh;margin:0;display:flex;flex-direction:column;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#eaf2ff;background:radial-gradient(ellipse at 16% 14%,rgba(25,107,255,.24),transparent 42%),radial-gradient(ellipse at 88% 82%,rgba(0,190,255,.16),transparent 40%),linear-gradient(135deg,#050b18,#091a35 58%,#061127)}
-.topbar{min-height:118px;display:flex;align-items:flex-start;justify-content:center;padding:24px 16px 50px;background:linear-gradient(110deg,rgba(5,15,34,.95),rgba(10,36,76,.88),rgba(7,20,43,.95));border-bottom:1px solid rgba(104,165,255,.18)}
-.brand{display:inline-flex;align-items:center;gap:10px}
-.brand svg{width:32px;height:32px;color:#64b5ff}
-.brand-name{color:#f1f7ff;font-size:21px;font-weight:800;letter-spacing:.16em}
-main{width:min(100% - 24px,430px);margin:-28px auto 0;flex:1;display:flex;flex-direction:column;align-items:center}
-.card{width:100%;padding:26px 20px 22px;background:linear-gradient(145deg,rgba(13,31,61,.97),rgba(7,19,40,.98));border:1px solid rgba(125,174,239,.22);border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.45);text-align:center}
-.hero{width:54px;height:54px;margin:0 auto 10px;color:#56aaff}
-h1{margin:0;color:#f1f7ff;font-size:23px;font-weight:800;letter-spacing:-.5px}
-.sub{margin:8px auto 16px;color:#9ab0d0;font-size:13.5px;line-height:1.5}
-.sub strong{color:#c9e2ff}
-.rule{height:1px;margin:0 0 18px;background:linear-gradient(90deg,transparent,#29466e 15%,#29466e 85%,transparent)}
-.err{display:flex;align-items:flex-start;gap:9px;margin:0 0 15px;padding:11px 13px;border-radius:11px;background:rgba(166,39,73,.18);border:1px solid rgba(255,112,145,.28);color:#ff9eb1;font-size:12.5px;line-height:1.45;text-align:left}
+html{-webkit-text-size-adjust:100%}
+body{min-height:100vh;margin:0;display:flex;flex-direction:column;position:relative;overflow-x:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#fff;background:radial-gradient(ellipse at 28% 22%,#dd7a3f,#bd5522 42%,#7d300f 78%,#3b1507)}
+.orbs{position:fixed;top:0;left:0;right:0;bottom:0;overflow:hidden;pointer-events:none;z-index:0}
+.o{position:absolute;border-radius:50%;box-shadow:0 22px 34px rgba(0,0,0,.38),inset -10px -12px 22px rgba(0,0,0,.3);animation:fl 7s ease-in-out infinite}
+.wd{background:repeating-linear-gradient(115deg,rgba(95,42,10,.2) 0 3px,transparent 3px 10px),radial-gradient(circle at 32% 28%,#f8d4a0,#d4914f 42%,#8d4a1b 78%,#4f2309)}
+.bk{background:radial-gradient(circle at 32% 26%,#6a6a6a,#1d1d1d 52%,#050505)}
+.wh{background:radial-gradient(circle at 32% 26%,#fff,#f0e2d8 55%,#c9b2a2);display:grid;place-items:center;color:#c9561f;font-weight:900;font-size:28px}
+.ring{position:absolute;border-radius:50%;border:16px solid #141414;box-shadow:0 20px 30px rgba(0,0,0,.35),inset 0 0 0 3px rgba(255,255,255,.06);transform:rotate(-24deg) scaleY(.55)}
+.a{width:clamp(80px,14vw,170px);height:clamp(80px,14vw,170px);top:9%;left:-26px}
+.b{width:clamp(70px,11vw,130px);height:clamp(70px,11vw,130px);top:58%;right:-22px;animation-delay:-2s}
+.c{width:clamp(54px,8vw,92px);height:clamp(54px,8vw,92px);bottom:7%;left:14%;animation-delay:-4s}
+.d{width:clamp(44px,6vw,70px);height:clamp(44px,6vw,70px);top:20%;right:12%;animation-delay:-1s}
+.e{width:clamp(120px,20vw,260px);height:clamp(120px,20vw,260px);bottom:-70px;left:-50px;animation-delay:-3s}
+.ring{width:clamp(120px,18vw,230px);height:clamp(120px,18vw,230px);top:40%;left:3%}
+@keyframes fl{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+.top{position:relative;z-index:1;padding:20px 22px 0}
+.brand{display:inline-flex;align-items:center;gap:9px}
+.brand svg{width:30px;height:30px;color:#fff}
+.brand-name{font-size:19px;font-weight:800;letter-spacing:.14em}
+main{position:relative;z-index:1;flex:1;display:flex;align-items:center;justify-content:center;padding:18px 16px}
+.card{width:100%;max-width:420px;padding:28px 22px 22px;background:rgba(43,14,4,.46);border:1px solid rgba(255,255,255,.2);border-radius:28px;box-shadow:0 26px 60px rgba(0,0,0,.4);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+h1{margin:0;font-size:clamp(34px,9vw,46px);line-height:1.02;font-weight:900;letter-spacing:-.02em;text-transform:uppercase}
+.sub{margin:12px 0 20px;color:#ffe6d6;font-size:14px;line-height:1.55}
+.sub strong{color:#fff}
+.err{display:flex;align-items:flex-start;gap:9px;margin:0 0 16px;padding:11px 14px;border-radius:16px;background:rgba(20,6,2,.6);border:1px solid rgba(255,190,160,.5);color:#ffd7c4;font-size:13px;line-height:1.45}
 .err svg{width:17px;height:17px;flex:0 0 17px;margin-top:1px}
-.form{text-align:left}
-.lbl{display:block;margin:0 0 8px;color:#d6e6fb;font-size:13.5px;font-weight:700}
-.wrap{min-height:52px;display:flex;align-items:center;background:#07162d;border:1.5px solid #2a466c;border-radius:12px}
-.wrap:focus-within{border-color:#3d9aff;box-shadow:0 0 0 3px rgba(45,137,255,.16)}
-.ico{width:48px;min-width:48px;display:grid;place-items:center;color:#81a8d8;border-right:1px solid #233e63}
-.ico svg{width:20px;height:20px}
-input{width:100%;min-width:0;height:50px;padding:0 12px;border:0;outline:0;background:transparent;color:#f0f6ff;font:inherit;font-size:17px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase}
-input::placeholder{color:#6883a8;font-weight:450;letter-spacing:0;font-size:14px}
-.clr{width:38px;height:38px;flex:0 0 38px;margin-right:6px;display:grid;place-items:center;border:0;border-radius:8px;color:#8da8cb;background:transparent;cursor:pointer;opacity:0;pointer-events:none}
+.lbl{display:block;margin:0 0 8px 4px;color:#fff;font-size:14px;font-weight:700}
+.wrap{min-height:56px;display:flex;align-items:center;background:#fff6ee;border:2px solid transparent;border-radius:999px}
+.wrap:focus-within{border-color:#141414;box-shadow:0 0 0 4px rgba(255,255,255,.28)}
+.ico{width:52px;min-width:52px;display:grid;place-items:center;color:#b9501f}
+.ico svg{width:21px;height:21px}
+input{width:100%;min-width:0;height:52px;padding:0 4px 0 0;border:0;outline:0;background:transparent;color:#2b1206;font:inherit;font-size:18px;font-weight:800;letter-spacing:2px;text-transform:uppercase}
+input::placeholder{color:#a98a78;font-weight:500;letter-spacing:0;font-size:15px}
+.clr{width:40px;height:40px;flex:0 0 40px;margin-right:8px;display:grid;place-items:center;border:0;border-radius:50%;color:#8a5a40;background:transparent;cursor:pointer;opacity:0;pointer-events:none}
 .clr.vis{opacity:1;pointer-events:auto}
-.meta{display:flex;justify-content:space-between;margin:6px 2px 0;color:#7892b7;font-size:11px}
-.btn{width:100%;min-height:50px;margin-top:16px;padding:12px 16px;display:flex;align-items:center;justify-content:center;gap:10px;border:0;border-radius:12px;color:#fff;background:linear-gradient(105deg,#1685ff,#155bc5);box-shadow:0 10px 24px rgba(15,105,226,.28);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
-.btn:disabled{opacity:.8;cursor:wait}
+.meta{display:flex;justify-content:space-between;margin:7px 6px 0;color:#ffd9c4;font-size:12px}
+.btn{width:100%;min-height:56px;margin-top:18px;padding:12px 18px;display:flex;align-items:center;justify-content:center;gap:10px;border:0;border-radius:999px;color:#fff;background:#141110;box-shadow:0 12px 26px rgba(0,0,0,.35);font:inherit;font-size:16px;font-weight:800;cursor:pointer}
+.btn:disabled{opacity:.85;cursor:wait}
+.btn:focus-visible,.clr:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .spin{width:18px;height:18px;border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
-.notice{margin-top:16px;padding:11px 13px;border-radius:12px;background:rgba(20,56,103,.38);border:1px solid rgba(94,157,236,.18);color:#b6cbe8;font-size:12px;line-height:1.5;text-align:left}
-.notice strong{color:#e1edff}
-footer{padding:16px;text-align:center;color:#607fa9;font-size:10.5px;letter-spacing:.14em}
+.notice{margin-top:18px;padding:12px 14px;border-radius:18px;border:1px solid rgba(255,255,255,.22);color:#ffe6d6;font-size:12.5px;line-height:1.6}
+.notice strong{color:#fff}
+footer{position:relative;z-index:1;padding:6px 16px 18px;text-align:center;color:#ffd2b8;font-size:11px;letter-spacing:.1em}
+@media(min-width:860px){main{justify-content:flex-end;padding-right:9vw}.card{max-width:440px}}
+@media(prefers-reduced-motion:reduce){.o{animation:none}}
 </style>
 </head>
 <body>
-<header class="topbar">
+<div class="orbs" aria-hidden="true">
+  <div class="o wd a"></div>
+  <div class="ring"></div>
+  <div class="o bk b"></div>
+  <div class="o wh c">%</div>
+  <div class="o wd d"></div>
+  <div class="o bk e"></div>
+</div>
+<header class="top">
   <div class="brand">
     <svg viewBox="0 0 48 48" fill="none"><path d="M5 17.5C15.8 7.9 32.2 7.9 43 17.5M11.5 24C18.6 17.7 29.4 17.7 36.5 24M18 30.5C21.5 27.4 26.5 27.4 30 30.5" stroke="currentColor" stroke-width="4.2" stroke-linecap="round"/><circle cx="24" cy="37" r="3.5" fill="currentColor"/></svg>
     <div class="brand-name">AXEN</div>
@@ -631,13 +653,11 @@ footer{padding:16px;text-align:center;color:#607fa9;font-size:10.5px;letter-spac
 </header>
 <main>
   <section class="card">
-    <svg class="hero" viewBox="0 0 80 80" fill="none"><path d="M7 27C25.2 10.9 54.8 10.9 73 27M17 39C30 27.5 50 27.5 63 39M27 51C34.4 44.4 45.6 44.4 53 51" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="64" r="6" fill="currentColor"/></svg>
-    <h1>Selamat Datang!</h1>
+    <h1>Selamat<br>datang</h1>
     <p class="sub">Masukkan kode voucher untuk mengakses internet melalui <strong>)rawliteral");
 
   html += String(AP_SSID);
-  html += F(R"rawliteral(</strong>.</p>
-    <div class="rule"></div>)rawliteral");
+  html += F(R"rawliteral(</strong>.</p>)rawliteral");
 
   if (errMsg.length()) {
     html += F("<div class='err'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><circle cx='12' cy='12' r='9'/><path d='M12 8v5m0 3h.01'/></svg><span>");
@@ -646,12 +666,12 @@ footer{padding:16px;text-align:center;color:#607fa9;font-size:10.5px;letter-spac
   }
 
   html += F(R"rawliteral(
-    <form class="form" id="vf" method="POST" action="/login">
-      <label class="lbl" for="vc">Kode Voucher</label>
+    <form id="vf" method="POST" action="/login">
+      <label class="lbl" for="vc">Kode voucher</label>
       <div class="wrap">
         <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 15 3.8l5.5 13.7-11.5 4.7L3.5 8.5Z"/><path d="m7 7.1 1.3 3.2m2.3-4.4 1.3 3.2m2.3-4.4 1.3 3.2M6.4 14.2l8.8-3.6"/></svg></span>
         <input id="vc" type="text" name="code" placeholder="Contoh: ABC12345" maxlength="16" required autocomplete="off" autocapitalize="characters" spellcheck="false">
-        <button class="clr" id="clr" type="button" aria-label="Hapus"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m18 6-12 12M6 6l12 12"/></svg></button>
+        <button class="clr" id="clr" type="button" aria-label="Hapus"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m18 6-12 12M6 6l12 12"/></svg></button>
       </div>
       <div class="meta"><span>Masukkan kode voucher yang valid.</span><span id="cnt">0/16</span></div>
       <button class="btn" id="btn" type="submit"><span id="bt">Hubungkan Internet</span></button>
@@ -665,7 +685,7 @@ footer{padding:16px;text-align:center;color:#607fa9;font-size:10.5px;letter-spac
     </div>
   </section>
 </main>
-<footer>POWERED BY AXEN &bull; SECURE NETWORK ACCESS</footer>
+<footer>Powered by AXEN &bull; Secure network access</footer>
 <script>
 const i=document.getElementById('vc'),c=document.getElementById('clr'),n=document.getElementById('cnt'),f=document.getElementById('vf'),b=document.getElementById('btn'),t=document.getElementById('bt');
 function u(){n.textContent=i.value.length+'/16';c.classList.toggle('vis',i.value.length>0)}
@@ -742,13 +762,13 @@ void handlePortalSubmit() {
   if (httpCode == 200 && resp.indexOf("\"authorized\":true") >= 0) {
     grantTemporaryAllow(cMac);
     Serial.println("[PORTAL] Voucher " + code + " aktif untuk " + macText);
-    String okHtml = "<!DOCTYPE html><html lang='id'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-                    "<title>Akses Dibuka — AXEN</title><style>*{box-sizing:border-box}body{min-height:100vh;margin:0;display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,sans-serif;color:#eaf2ff;background:linear-gradient(135deg,#050b18,#091a35 58%,#061127)}"
-                    ".card{width:100%;max-width:400px;padding:30px 24px;border-radius:20px;background:linear-gradient(145deg,rgba(13,31,61,.97),rgba(7,19,40,.98));border:1px solid rgba(69,214,164,.35);box-shadow:0 24px 60px rgba(0,0,0,.45);text-align:center}"
-                    ".badge{width:56px;height:56px;margin:0 auto 14px;border-radius:50%;background:rgba(69,214,164,.15);color:#45d6a4;display:grid;place-items:center}"
-                    "h2{margin:0 0 8px;color:#45d6a4;font-size:21px}p{color:#9ab0d0;font-size:13.5px;line-height:1.55;margin:0}strong{color:#fff}</style></head><body>"
-                    "<div class='card'><div class='badge'><svg width='28' height='28' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='m5 13 4 4L19 7'/></svg></div>"
-                    "<h2>Akses Internet Aktif!</h2>"
+    String okHtml = "<!DOCTYPE html><html lang='id'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='theme-color' content='#b9501f'>"
+                    "<title>Akses Dibuka — AXEN</title><style>*{box-sizing:border-box}body{min-height:100vh;margin:0;display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,sans-serif;color:#fff;background:radial-gradient(ellipse at 28% 22%,#dd7a3f,#bd5522 42%,#7d300f 78%,#3b1507)}"
+                    ".card{width:100%;max-width:400px;padding:32px 24px;border-radius:28px;background:rgba(43,14,4,.5);border:1px solid rgba(255,255,255,.22);box-shadow:0 26px 60px rgba(0,0,0,.4);text-align:center}"
+                    ".badge{width:64px;height:64px;margin:0 auto 16px;border-radius:50%;background:#141110;color:#fff;display:grid;place-items:center;box-shadow:0 12px 24px rgba(0,0,0,.35)}"
+                    "h2{margin:0 0 10px;font-size:28px;line-height:1.05;font-weight:900;text-transform:uppercase}p{color:#ffe6d6;font-size:14px;line-height:1.6;margin:0}strong{color:#fff}</style></head><body>"
+                    "<div class='card'><div class='badge'><svg width='30' height='30' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'><path d='m5 13 4 4L19 7'/></svg></div>"
+                    "<h2>Akses internet aktif</h2>"
                     "<p>Voucher <strong>" + code + "</strong> berhasil diaktifkan untuk perangkat <strong>" + macText + "</strong>.<br><br>Silakan tutup halaman ini dan mulai berselancar.</p></div></body></html>";
     portalServer.send(200, "text/html", okHtml);
   } else if (httpCode <= 0) {

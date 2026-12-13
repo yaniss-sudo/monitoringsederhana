@@ -38,7 +38,7 @@ if (stage) {
 
     // 2. Pencahayaan
     scene.add(new THREE.AmbientLight(0xffffff, 0.95));
-    const dirLight = new THREE.DirectionalLight(0xc4b5fd, 1.1);
+    const dirLight = new THREE.DirectionalLight(0xffd29a, 1.1);
     dirLight.position.set(4, 9, 5);
     scene.add(dirLight);
 
@@ -55,7 +55,7 @@ if (stage) {
     slabMesh.position.y = -0.06;
     floorGroup.add(slabMesh);
 
-    const borderMat = new THREE.LineBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.55 });
+    const borderMat = new THREE.LineBasicMaterial({ color: 0xe8742c, transparent: true, opacity: 0.55 });
     let borderLine = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(floorW, 0.13, floorD)), borderMat);
     borderLine.position.y = -0.06;
     floorGroup.add(borderLine);

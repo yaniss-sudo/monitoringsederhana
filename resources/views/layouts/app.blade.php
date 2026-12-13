@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#0a0a0f">
+    <meta name="theme-color" content="#160c08">
     <meta name="color-scheme" content="dark">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', 'Dashboard') — OVERSEE</title>
+    <title>@yield('title', 'Dashboard') — AXEN</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -20,6 +20,8 @@
         }
     }
     </script>
+    <link rel="stylesheet" href="{{ asset('css/oversee-fx.css') }}">
+    <script src="{{ asset('js/oversee-fx.js') }}" defer></script>
 </head>
 <body class="min-h-screen flex flex-col">
     <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] ax-btn ax-btn-primary">Lewati ke konten</a>
@@ -30,8 +32,8 @@
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
             </button>
             <div class="ax-brand flex items-center gap-2 text-lg sm:text-xl tracking-tight">
-                <span class="w-6 h-6 rounded-md bg-purple-500 flex items-center justify-center text-white text-xs font-bold">O</span>
-                <span>OVERSEE</span>
+                <span class="w-6 h-6 rounded-md bg-orange-500 flex items-center justify-center text-white text-xs font-bold">A</span>
+                <span>AXEN</span>
             </div>
         </div>
         <div class="hidden sm:flex flex-1 justify-center min-w-0">
@@ -47,9 +49,9 @@
                     <span id="alert-badge" class="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-[10px] font-bold text-white text-center leading-4 hidden"></span>
                 </button>
                 <div id="alert-panel" class="ax-card hidden absolute right-0 top-full mt-2 w-80 max-w-[90vw] max-h-96 overflow-y-auto z-50 shadow-2xl">
-                    <div class="px-3 py-2 border-b border-[#1a1a2e] flex items-center justify-between gap-3">
+                    <div class="px-3 py-2 border-b border-[#38220f] flex items-center justify-between gap-3">
                         <span class="ax-panel-title">Notifikasi</span>
-                        <label class="flex items-center gap-2 text-xs text-muted cursor-pointer"><input id="toast-toggle" type="checkbox" class="accent-purple-500 w-4 h-4"> Popup kritis</label>
+                        <label class="flex items-center gap-2 text-xs text-muted cursor-pointer"><input id="toast-toggle" type="checkbox" class="accent-orange-500 w-4 h-4"> Popup kritis</label>
                     </div>
                     <ul id="alert-panel-list"><li class="p-3 text-muted text-sm">Belum ada notifikasi.</li></ul>
                 </div>
@@ -60,7 +62,7 @@
             </div>
             <div class="flex items-center gap-2">
                 @php $initial = mb_strtoupper(mb_substr(auth()->user()?->name ?? 'A', 0, 1)); @endphp
-                <div class="w-8 h-8 shrink-0 rounded-full bg-gradient-to-br from-purple-500 to-violet-600 flex items-center justify-center text-white text-xs font-bold border border-[#2a2a3a]" title="{{ auth()->user()?->name ?? 'Admin' }}" aria-label="Profil">{{ $initial }}</div>
+                <div class="w-8 h-8 shrink-0 rounded-full bg-gradient-to-br from-orange-500 to-orange-600 flex items-center justify-center text-white text-xs font-bold border border-[#4a2f1e]" title="{{ auth()->user()?->name ?? 'Admin' }}" aria-label="Profil">{{ $initial }}</div>
             </div>
         </div>
     </header>
@@ -124,14 +126,14 @@
                         @endforeach
                     </nav>
                 </div>
-                <div class="pt-4 border-t border-[#1a1a2e] mt-6">
+                <div class="pt-4 border-t border-[#38220f] mt-6">
                     @php $me = auth()->user(); $meInitial = mb_strtoupper(mb_substr($me?->name ?? 'A', 0, 1)); @endphp
                     @if($me?->isAdmin())
                         <a href="{{ route('profile.edit') }}" class="flex items-center gap-3 mb-4 rounded-xl p-1 -m-1 hover:bg-white/5" title="Edit profil">
                     @else
                         <div class="flex items-center gap-3 mb-4">
                     @endif
-                        <div class="w-8 h-8 shrink-0 rounded-xl bg-gradient-to-br from-purple-500 to-violet-600 flex items-center justify-center text-white text-xs font-bold">{{ $meInitial }}</div>
+                        <div class="w-8 h-8 shrink-0 rounded-xl bg-gradient-to-br from-orange-500 to-orange-600 flex items-center justify-center text-white text-xs font-bold">{{ $meInitial }}</div>
                         <div class="min-w-0">
                             <div class="text-sm font-bold truncate">{{ $me?->name ?? 'Admin' }}</div>
                             <div class="text-[11px] text-muted truncate">{{ $me?->email ?? '' }}</div>

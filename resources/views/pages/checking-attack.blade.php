@@ -73,7 +73,7 @@
 
 <!-- Deteksi sisi router -->
 <div class="ax-card p-4">
-    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#1f1f2e] pb-2 mb-3">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#3d2618] pb-2 mb-3">
         <h2 class="text-sm font-bold text-white">Deteksi sisi router (access point) — 24 jam terakhir</h2>
         <a href="{{ route('devices.index') }}" class="text-xs font-semibold underline">Kelola perangkat &amp; mode akses</a>
     </div>
@@ -119,7 +119,7 @@
 
 <!-- Tabel insiden serangan -->
 <div class="ax-card overflow-x-auto">
-    <div class="px-4 py-3 border-b border-[#1f1f2e] flex flex-wrap items-center justify-between gap-2">
+    <div class="px-4 py-3 border-b border-[#3d2618] flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-sm font-bold text-white">Insiden serangan terbaru</h2>
         <a href="{{ route('logs.index') }}" class="text-xs font-semibold underline">Semua log</a>
     </div>

@@ -38,7 +38,7 @@ if (stage) {
 
     // 2. Pencahayaan & Grid Lantai
     scene.add(new THREE.AmbientLight(0xffffff, 0.85));
-    const apLight = new THREE.PointLight(0x8b5cf6, 20, 24);
+    const apLight = new THREE.PointLight(0xe8742c, 20, 24);
     apLight.position.set(0, 2.4, 0);
     scene.add(apLight);
 
@@ -51,7 +51,7 @@ if (stage) {
     // Zona 3 (r = 4.1): Zona Tolak / Deauth (Blocked)
     const ZONES = [
         { r: 2.0, color: 0x22c55e, opacity: 0.45 },
-        { r: 3.0, color: 0x8b5cf6, opacity: 0.72 },
+        { r: 3.0, color: 0xe8742c, opacity: 0.72 },
         { r: 4.1, color: 0xef4444, opacity: 0.35 }
     ];
 
@@ -74,7 +74,7 @@ if (stage) {
     const shieldWall = new THREE.Mesh(
         new THREE.CylinderGeometry(3.0, 3.0, 0.55, 64, 1, true),
         new THREE.MeshBasicMaterial({
-            color: 0x8b5cf6,
+            color: 0xe8742c,
             transparent: true,
             opacity: 0.09,
             side: THREE.DoubleSide,
@@ -84,7 +84,7 @@ if (stage) {
     shieldWall.position.y = 0.275;
     scene.add(shieldWall);
 
-    // 4. Router / Access Point Pusat (OVERSEE AP)
+    // 4. Router / Access Point Pusat (AXEN AP)
     const apGroup = new THREE.Group();
     apGroup.position.set(0, 0.85, 0);
     scene.add(apGroup);
@@ -92,8 +92,8 @@ if (stage) {
     const apCore = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.54, 0),
         new THREE.MeshStandardMaterial({
-            color: 0x8b5cf6,
-            emissive: 0x6d28d9,
+            color: 0xe8742c,
+            emissive: 0x9a3f12,
             emissiveIntensity: 0.65,
             roughness: 0.25,
             metalness: 0.3
@@ -103,7 +103,7 @@ if (stage) {
 
     const apHalo = new THREE.Mesh(
         new THREE.TorusGeometry(0.86, 0.015, 12, 64),
-        new THREE.MeshBasicMaterial({ color: 0xc4b5fd, transparent: true, opacity: 0.65 })
+        new THREE.MeshBasicMaterial({ color: 0xffd29a, transparent: true, opacity: 0.65 })
     );
     apHalo.rotation.x = Math.PI / 2.2;
     apGroup.add(apHalo);

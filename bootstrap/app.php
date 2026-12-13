@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->trustProxies(at: '*');
         $middleware->alias([
             'node'  => AuthenticateNode::class, // token Bearer per ESP32
             'admin' => EnsureAdmin::class,      // aksi ubah/hapus hanya untuk admin

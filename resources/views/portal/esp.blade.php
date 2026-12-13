@@ -6,6 +6,8 @@
     <meta name="theme-color" content="#060e20">
     <title>Login Voucher — AXEN</title>
     <style>{!! $css !!}</style>
+    <link rel="stylesheet" href="{{ asset('css/oversee-fx.css') }}">
+    <script src="{{ asset('js/oversee-fx.js') }}" defer></script>
 </head>
 <body>
     <header class="topbar">

@@ -33,7 +33,7 @@ if (mount && !reducedMotion) {
         new THREE.OctahedronGeometry(0.52, 1),
         new THREE.MeshBasicMaterial({
             color: 0x38bdf8,
-            wireframe: true,
+            visible: false,
             transparent: true,
             opacity: 0.28
         })

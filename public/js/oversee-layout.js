@@ -55,7 +55,7 @@
         }
         panelList.replaceChildren(...history.slice(0, 30).map(a => {
             const li = document.createElement('li');
-            li.className = 'p-3 border-b border-[#1a1a2e] last:border-0';
+            li.className = 'p-3 border-b border-[#38220f] last:border-0';
             const row = document.createElement('div');
             row.className = 'flex items-center justify-between gap-2';
             const title = document.createElement('span');

@@ -24,7 +24,7 @@
 
     <fieldset @disabled(!$admin) class="ax-card p-5 space-y-3.5">
         <legend class="sr-only">Jaringan dan target AP</legend>
-        <h2 class="text-sm font-bold text-white border-b border-[#1f1f2e] pb-2">1. Jaringan &amp; target AP</h2>
+        <h2 class="text-sm font-bold text-white border-b border-[#3d2618] pb-2">1. Jaringan &amp; target AP</h2>
 
         <div>
             <label for="cfg-profile" class="label block mb-1">Nama profil</label>
@@ -61,7 +61,7 @@
 
     <fieldset @disabled(!$admin) class="ax-card p-5 space-y-3.5">
         <legend class="sr-only">Batas deteksi dan sampling</legend>
-        <h2 class="text-sm font-bold text-white border-b border-[#1f1f2e] pb-2">2. Batas deteksi &amp; sampling</h2>
+        <h2 class="text-sm font-bold text-white border-b border-[#3d2618] pb-2">2. Batas deteksi &amp; sampling</h2>
 
         <div>
             <label for="cfg-dos" class="label block mb-1">Batas deauth flood (pkt/s)</label>
@@ -92,7 +92,7 @@
 </form>
 
 <div class="ax-card overflow-x-auto">
-    <div class="px-4 py-3 border-b border-[#1f1f2e] text-sm font-bold text-white">Profil tersimpan</div>
+    <div class="px-4 py-3 border-b border-[#3d2618] text-sm font-bold text-white">Profil tersimpan</div>
     <table class="ax-table w-full text-xs">
         <thead>
             <tr>

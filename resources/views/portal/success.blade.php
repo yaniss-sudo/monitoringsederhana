@@ -42,6 +42,8 @@
         .timer{color:#f3f8ff}
         @media (max-width: 480px) { .card { width: 88%; padding: 22px 18px; } }
     </style>
+    <link rel="stylesheet" href="{{ asset('css/oversee-fx.css') }}">
+    <script src="{{ asset('js/oversee-fx.js') }}" defer></script>
 </head>
 <body>
     <div class="card">

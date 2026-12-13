@@ -35,19 +35,20 @@ if (container) {
     controls.target.set(0, 0.5, 0);
 
     // 2. Pencahayaan & Lantai Radar
-    scene.add(new THREE.AmbientLight(0xffffff, 0.85));
-    const coreLight = new THREE.PointLight(0x8b5cf6, 18, 22);
+    scene.add(new THREE.AmbientLight(0xfff1e0, 1.3));
+    const coreLight = new THREE.PointLight(0xffc08a, 8, 22);
     coreLight.position.set(0, 2.2, 0);
     scene.add(coreLight);
 
-    const grid = new THREE.GridHelper(12, 24, 0x3b2d6b, 0x181826);
+    const grid = new THREE.GridHelper(12, 24, 0x6b3416, 0x2e1b10);
+    grid.visible = false;
     scene.add(grid);
 
     // Cincin orbit radar di lantai
     [2.2, 3.6].forEach((radius, idx) => {
         const ringGeo = new THREE.RingGeometry(radius - 0.015, radius + 0.015, 72);
         const ringMat = new THREE.MeshBasicMaterial({
-            color: idx === 1 ? 0x8b5cf6 : 0x2a2a3d,
+            color: idx === 1 ? 0xe8742c : 0x4a2c19,
             side: THREE.DoubleSide,
             transparent: true,
             opacity: idx === 1 ? 0.35 : 0.55
@@ -58,17 +59,17 @@ if (container) {
         scene.add(ring);
     });
 
-    // 3. Server Pusat (OVERSEE Core Hub)
+    // 3. Server Pusat (AXEN Core Hub)
     const hubGroup = new THREE.Group();
     hubGroup.position.set(0, 0.95, 0);
     scene.add(hubGroup);
 
     const hubCore = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.58, 0),
+        new THREE.SphereGeometry(0.62, 48, 32),
         new THREE.MeshStandardMaterial({
-            color: 0x8b5cf6,
-            emissive: 0x6d28d9,
-            emissiveIntensity: 0.65,
+            color: 0xe8742c,
+            emissive: 0x9a3f12,
+            emissiveIntensity: 0.12,
             roughness: 0.25,
             metalness: 0.3
         })
@@ -77,16 +78,47 @@ if (container) {
 
     const hubWire = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.76, 0),
-        new THREE.MeshBasicMaterial({ color: 0xc4b5fd, wireframe: true, transparent: true, opacity: 0.3 })
+        new THREE.MeshBasicMaterial({ color: 0xffd29a, visible: false, transparent: false, opacity: 1 })
     );
     hubGroup.add(hubWire);
 
     const hubRing = new THREE.Mesh(
         new THREE.TorusGeometry(0.95, 0.015, 12, 64),
-        new THREE.MeshBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.65 })
+        new THREE.MeshBasicMaterial({ color: 0xe8742c, transparent: false, opacity: 1 })
     );
     hubRing.rotation.x = Math.PI / 2.3;
     hubGroup.add(hubRing);
+
+    // Panggung cakram matte seperti referensi
+    const key = new THREE.DirectionalLight(0xffffff, 1.8);
+    key.position.set(-4, 7, 5);
+    scene.add(key);
+    const matte = new THREE.MeshStandardMaterial({ color: 0x1b120e, roughness: 0.45 });
+    const stage = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.32, 64), matte);
+    stage.position.y = 0.17;
+    scene.add(stage);
+
+    // Simbol WiFi 3D sebagai pusat jaringan
+    hubCore.visible = hubWire.visible = hubRing.visible = false;
+    const wifiMat = new THREE.MeshStandardMaterial({ color: 0xffd29a, roughness: 0.4 });
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.19, 32, 20), wifiMat);
+    dot.position.y = -0.35;
+    hubGroup.add(dot);
+    const waves = [0.45, 0.8, 1.15].map((r) => {
+        const arc = new THREE.Mesh(new THREE.TorusGeometry(r, 0.1, 16, 48, Math.PI / 2), wifiMat);
+        arc.rotation.z = Math.PI / 4;
+        arc.position.y = -0.35;
+        hubGroup.add(arc);
+        return arc;
+    });
+    if (!reducedMotion) {
+        renderer.domElement.dataset.wifi = '1';
+        const pulse = (t) => {
+            waves.forEach((w, i) => w.scale.setScalar(1 + 0.07 * Math.sin(t / 260 - i * 1.2)));
+            requestAnimationFrame(pulse);
+        };
+        requestAnimationFrame(pulse);
+    }
 
     // 4. Helper Label Sprite 3D di atas Node
     function makeNodeLabelTexture(name, subtext, statusHex) {
@@ -177,11 +209,11 @@ if (container) {
 
             // Badan Node (Icosahedron)
             const mesh = new THREE.Mesh(
-                new THREE.IcosahedronGeometry(0.36, 1),
+                new THREE.SphereGeometry(0.36, 40, 24),
                 new THREE.MeshStandardMaterial({
                     color: st.hex,
                     emissive: st.emissive,
-                    emissiveIntensity: 0.55,
+                    emissiveIntensity: 0.12,
                     roughness: 0.3,
                     metalness: 0.2
                 })
@@ -196,8 +228,8 @@ if (container) {
                 new THREE.MeshBasicMaterial({
                     color: st.hex,
                     side: THREE.DoubleSide,
-                    transparent: true,
-                    opacity: 0.6
+                    transparent: false,
+                    opacity: 1
                 })
             );
             pulseRing.rotation.x = -Math.PI / 2;
@@ -400,7 +432,7 @@ if (container) {
                 entry.pulseRing.scale.setScalar(0.75 + wave * 1.35);
                 entry.pulseRing.material.opacity = (1 - wave) * 0.65;
 
-                // Aliran paket data dari Node menuju OVERSEE Core Hub
+                // Aliran paket data dari Node menuju AXEN Core Hub
                 const t = (elapsed * 0.55 + entry.phase) % 1;
                 entry.packet.position.copy(entry.curve.getPoint(t));
             } else if (stateKey === 'offline') {

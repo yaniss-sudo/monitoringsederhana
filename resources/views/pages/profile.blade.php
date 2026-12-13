@@ -1,12 +1,12 @@
 @extends('layouts.app')
 
-@section('title', 'Profil — OVERSEE')
+@section('title', 'Profil — AXEN')
 
 @section('content')
 <div class="max-w-2xl mx-auto">
     <div class="ax-card p-6">
         <h2 class="text-xl font-bold mb-6 flex items-center gap-2">
-            <svg class="w-6 h-6 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+            <svg class="w-6 h-6 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
             Edit Profil
         </h2>
 

@@ -21,6 +21,8 @@
         ::-webkit-scrollbar-track { background: #09090b; }
         ::-webkit-scrollbar-thumb { background: #27272a; }
     </style>
+    <link rel="stylesheet" href="{{ asset('css/oversee-fx.css') }}">
+    <script src="{{ asset('js/oversee-fx.js') }}" defer></script>
 </head>
 <body class="min-h-screen p-3 md:p-5 select-none">
     <div class="max-w-7xl mx-auto space-y-3">

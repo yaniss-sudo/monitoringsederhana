@@ -44,7 +44,7 @@ body:after {
     padding: 34px; border: 1px solid rgba(126,174,239,.2); border-radius: 22px;
     background: linear-gradient(145deg, rgba(13,31,61,.94), rgba(7,20,42,.97));
     box-shadow: 0 28px 90px rgba(0,0,0,.42), inset 0 1px rgba(255,255,255,.035);
-    backdrop-filter: blur(20px);
+    
 }
 .eyebrow { font-size: 10px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: #65b5ff; }
 h1 { font-size: 25px; letter-spacing: -.05em; margin: 9px 0 7px; font-weight: 800; color: #f2f7ff; }

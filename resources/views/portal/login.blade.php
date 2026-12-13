@@ -17,6 +17,8 @@
         }
     }
     </script>
+    <link rel="stylesheet" href="{{ asset('css/oversee-fx.css') }}">
+    <script src="{{ asset('js/oversee-fx.js') }}" defer></script>
 </head>
 <body>
     <div id="portal-3d-bg" class="portal-3d-bg" aria-hidden="true"></div>

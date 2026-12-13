@@ -42,7 +42,7 @@
 
     <!-- Radar 3D Klien & Perisai Kontrol Akses -->
     <div class="ax-card overflow-hidden">
-        <div class="p-4 border-b border-[#1f1f2e] flex flex-wrap items-center justify-between gap-2">
+        <div class="p-4 border-b border-[#3d2618] flex flex-wrap items-center justify-between gap-2">
             <div>
                 <h2 class="text-sm font-semibold text-white">Radar Klien &amp; Perisai Akses 3D</h2>
                 <p class="label mt-0.5">Klien terhubung berada di dalam zona perisai; perangkat diblokir ditahan di luar perimeter. Klik titik untuk menyorot baris tabel.</p>

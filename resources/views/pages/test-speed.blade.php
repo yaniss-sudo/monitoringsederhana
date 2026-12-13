@@ -56,7 +56,7 @@
 </div>
 
 <div class="ax-card overflow-x-auto">
-    <div class="px-4 py-3 border-b border-[#1f1f2e] text-sm font-bold text-white">Riwayat uji kecepatan</div>
+    <div class="px-4 py-3 border-b border-[#3d2618] text-sm font-bold text-white">Riwayat uji kecepatan</div>
     <table class="ax-table w-full text-xs">
         <thead>
             <tr><th>Waktu</th><th>Metrik utama</th><th>Detail</th></tr>

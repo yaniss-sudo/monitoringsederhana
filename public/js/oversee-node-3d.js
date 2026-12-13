@@ -16,17 +16,17 @@ if (wrapper) {
     controls.enableDamping = true;
     controls.enablePan = false;
 
-    const grid = new THREE.GridHelper(8, 16, 0x8b5cf6, 0x1f1f2e);
+    const grid = new THREE.GridHelper(8, 16, 0xe8742c, 0x3d2618);
     scene.add(grid);
 
     scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-    const pointLight = new THREE.PointLight(0x8b5cf6, 15, 20);
+    const pointLight = new THREE.PointLight(0xe8742c, 15, 20);
     pointLight.position.set(0, 3, 0);
     scene.add(pointLight);
 
     const coreMat = new THREE.MeshStandardMaterial({
-        color: 0x8b5cf6,
-        emissive: 0x7c3aed,
+        color: 0xe8742c,
+        emissive: 0xc4561b,
         emissiveIntensity: 0.4,
         roughness: 0.25
     });

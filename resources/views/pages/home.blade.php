@@ -21,18 +21,26 @@
     $voucherActivePct = $voucherStats['total'] ? min(100, round(($voucherStats['active'] / $voucherStats['total']) * 100)) : 0;
 @endphp
 
-<div class="mb-6">
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-2">
-        <div>
-            <h1 class="text-2xl font-bold tracking-tight">Dashboard</h1>
-            <p class="text-xs text-muted mt-0.5">Ringkasan jaringan, keamanan, dan captive portal saat ini.</p>
-        </div>
-        <div class="flex flex-wrap gap-2">
-            <a href="{{ route('monitoring.index') }}" class="ax-btn ax-btn-ghost text-xs px-3 py-2">Pantau Jaringan</a>
-            <a href="{{ route('vouchers.index') }}" class="ax-btn ax-btn-primary text-xs px-3 py-2">Kelola Voucher</a>
+<section class="fx-hero mb-6" data-tilt-scene>
+    <div class="fx-art" aria-hidden="true">
+        <i class="fx-disc" style="--d:14"></i>
+        <div class="fx-phone" style="--d:28"><svg class="fx-wifi" viewBox="0 0 100 80"><path d="M38 56a17 17 0 0 1 24 0"/><path d="M24 42a37 37 0 0 1 52 0"/><path d="M10 28a57 57 0 0 1 80 0"/><circle cx="50" cy="70" r="3"/></svg></div>
+        <i class="fx-ball fx-coin" style="--d:50">$</i>
+        <i class="fx-ball fx-gold" style="--d:44;left:62%;top:12%;--s:76px"></i>
+        <i class="fx-ball fx-black" style="--d:60;left:14%;top:52%;--s:58px"></i>
+        <i class="fx-ball fx-white" style="--d:80;left:66%;top:66%;--s:64px">%</i>
+        <i class="fx-ball fx-black" style="--d:100;left:2%;top:4%;--s:44px"></i>
+        <i class="fx-ball fx-gold" style="--d:90;left:84%;top:44%;--s:34px"></i>
+    </div>
+    <div class="fx-copy">
+        <h1>Jaringanmu,<br>terpantau penuh</h1>
+        <p>Ringkasan jaringan, keamanan, dan captive portal saat ini.</p>
+        <div class="flex flex-wrap gap-3">
+            <a href="{{ route('monitoring.index') }}" class="fx-pill">Pantau Jaringan</a>
+            <a href="{{ route('vouchers.index') }}" class="fx-pill fx-solid">Kelola Voucher</a>
         </div>
     </div>
-</div>
+</section>
 
 <!-- Baris kartu metrik utama -->
 <div class="grid grid-cols-1 lg:grid-cols-4 gap-4 mb-6">
@@ -68,7 +76,7 @@
                 <span class="text-xs text-muted"><span id="home-offline-count">{{ $offlineNodes }}</span> Offline</span>
             </div>
             <div class="flex items-center gap-2">
-                <div class="w-1 h-3 rounded-full bg-purple-400"></div>
+                <div class="w-1 h-3 rounded-full bg-orange-400"></div>
                 <span class="text-xs text-muted">{{ $activeNodes }} Aktif</span>
             </div>
         </div>
@@ -98,7 +106,7 @@
                         $pct = $topCatsTotal ? round(($cat['total'] / $topCatsTotal) * 100) : 0;
                     @endphp
                     <div class="flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full {{ $loop->first ? 'bg-purple-400' : ($loop->index === 1 ? 'bg-emerald-400' : 'bg-amber-400') }}"></span>
+                        <span class="w-2 h-2 rounded-full {{ $loop->first ? 'bg-orange-400' : ($loop->index === 1 ? 'bg-emerald-400' : 'bg-amber-400') }}"></span>
                         <span class="text-xs text-muted truncate max-w-[80px]">{{ $cat['label'] }}</span>
                         <span class="text-xs mono font-bold text-right w-10 text-[#9ca3af]">{{ $pct }}%</span>
                     </div>
@@ -126,7 +134,7 @@
         <div class="ax-stat-value mt-1">{{ $threatPct }}%</div>
         <div class="ax-stat-foot">Insiden kritis dari total 24 jam terakhir</div>
         <div class="ax-progress-track">
-            <div class="ax-progress-fill bg-gradient-to-r from-purple-500 to-violet-600" style="width:{{ min(100, max(1, $threatPct)) }}%"></div>
+            <div class="ax-progress-fill bg-gradient-to-r from-orange-500 to-orange-600" style="width:{{ min(100, max(1, $threatPct)) }}%"></div>
         </div>
     </div>
     <div class="ax-card p-5">
@@ -149,7 +157,7 @@
 
 <!-- Visualisasi Topologi Node 3D -->
 <div class="ax-card overflow-hidden mb-6">
-    <div class="p-4 border-b border-[#1a1a2e] flex flex-wrap items-center justify-between gap-2">
+    <div class="p-4 border-b border-[#38220f] flex flex-wrap items-center justify-between gap-2">
         <div>
             <h2 class="ax-panel-title">Topologi Node 3D</h2>
             <p class="ax-subtitle">Arahkan kursor ke node untuk detail latensi &amp; status koneksi langsung.</p>
@@ -178,7 +186,7 @@
 
 <!-- Ringkasan node terbaru -->
 <div class="ax-card overflow-hidden">
-    <div class="p-4 border-b border-[#1a1a2e] flex flex-wrap items-center justify-between gap-2">
+    <div class="p-4 border-b border-[#38220f] flex flex-wrap items-center justify-between gap-2">
         <div>
             <h2 class="ax-panel-title">Node Terkini</h2>
             <p class="ax-subtitle">Status terbaru setiap node terpantau.</p>
