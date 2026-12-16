@@ -1,7 +1,5 @@
-sudo firewall-cmd --zone=$(sudo firewall-cmd --get-zone-of-interface=wlan0) --add-port=8000/tcp
+# untuk tunnel
 
-php artisan tinker --execute="App\Models\Node::query()->update(['access_mode'=>'allowlist']);"
+ssh -p 443 -R0:localhost:8080 -o StrictHostKeyChecking=no -o ServerAliveInterval=30 a.pinggy.io
+ssh -p 443 -R0:localhost:8000 -o StrictHostKeyChecking=no -o ServerAliveInterval=30 a.pinggy.io
 
-sed -i '/^SESSION_COOKIE=/d' .env && echo 'SESSION_COOKIE=monitoringsederhanalink_session' >> .env && php artisan optimize:clear
-
-sudo firewall-cmd --zone=nm-shared --add-port=3000/tcp --permanent && sudo firewall-cmd --reload

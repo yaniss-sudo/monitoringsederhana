@@ -19,4 +19,7 @@ Route::middleware(['throttle:300,1', AuthenticateShop::class])->prefix('shop')->
 
     // Pencatatan Semua Nota dari wids-shop ke Buku Besar WIDS Master
     Route::post('/invoices', [ShopApiController::class, 'recordInvoice']);
+
+    // Sinkronisasi pendaftaran kasir baru dari wids-shop
+    Route::post('/cashiers/sync', [ShopApiController::class, 'syncCashier']);
 });

@@ -17,6 +17,7 @@ use App\Http\Controllers\ShopGovernanceController;
 use App\Http\Controllers\SpeedTestController;
 use App\Http\Controllers\TelegramController;
 use App\Http\Controllers\VoucherController;
+use App\Http\Controllers\CashierController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
@@ -93,6 +94,10 @@ Route::middleware('auth')->group(function () {
         Route::delete('/shop-admins/{shopAdmin}', [ShopGovernanceController::class, 'destroyAdmin'])->name('shop.admins.destroy');
 
         Route::get('/shop-invoices', [ShopGovernanceController::class, 'invoices'])->name('shop.invoices.index');
+        Route::get('/cashiers', [CashierController::class, 'index'])->name('cashiers.index');
+        Route::patch('/cashiers/{cashier}/approve', [CashierController::class, 'approve'])->name('cashiers.approve');
+        Route::patch('/cashiers/{cashier}/reject', [CashierController::class, 'reject'])->name('cashiers.reject');
+        Route::delete('/cashiers/{cashier}', [CashierController::class, 'destroy'])->name('cashiers.destroy');
 
         Route::patch('/incidents/{incident}/resolve', [IncidentController::class, 'resolve'])->name('incidents.resolve');
 

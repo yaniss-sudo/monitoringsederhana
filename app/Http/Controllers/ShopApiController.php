@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Cashier;
 use App\Models\Node;
 use App\Models\ShopAdmin;
 use App\Models\ShopInvoice;
@@ -59,6 +60,50 @@ class ShopApiController extends Controller
                 'phone' => $admin->phone,
             ],
         ]);
+    }
+
+    /**
+     * Menerima & menyimpan pendaftaran mitra kasir baru dari wids-shop.
+     */
+    public function syncCashier(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name'             => ['required', 'string', 'max:120'],
+            'email'            => ['required', 'email', 'max:150'],
+            'nik'              => ['nullable', 'string', 'max:32'],
+            'phone'            => ['nullable', 'string', 'max:32'],
+            'address'          => ['nullable', 'string', 'max:500'],
+            'ktp_photo_url'    => ['nullable', 'string', 'max:500'],
+            'selfie_photo_url' => ['nullable', 'string', 'max:500'],
+            'status'           => ['nullable', 'in:pending,active,rejected'],
+        ]);
+
+        $email = strtolower(trim($data['email']));
+        $existing = Cashier::where('email', $email)->first();
+
+        $attributes = [
+            'name'             => $data['name'],
+            'nik'              => $data['nik'] ?? null,
+            'phone'            => $data['phone'] ?? null,
+            'address'          => $data['address'] ?? null,
+            'ktp_photo_url'    => $data['ktp_photo_url'] ?? null,
+            'selfie_photo_url' => $data['selfie_photo_url'] ?? null,
+            'status'           => $data['status'] ?? 'pending',
+        ];
+
+        if (!$existing) {
+            $attributes['password'] = Hash::make(Str::random(32));
+        }
+
+        $cashier = Cashier::updateOrCreate(
+            ['email' => $email],
+            $attributes
+        );
+
+        return response()->json([
+            'message' => 'Data kasir berhasil disinkronkan ke WIDS Master.',
+            'id'      => $cashier->id,
+        ], 201);
     }
 
     /**

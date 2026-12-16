@@ -5,77 +5,71 @@ namespace App\Http\Controllers;
 use App\Models\Cashier;
 use App\Models\Node;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
 
 class CashierController extends Controller
 {
     public function index(Request $request)
     {
-        $rawStatus = strtolower(trim((string) $request->input('status', 'all')));
-        $status = in_array($rawStatus, ['all', 'pending', 'active', 'rejected'], true)
-            ? $rawStatus
-            : 'all';
+        $status = $request->query('status', 'all');
 
-        $cashiers = Cashier::with('node')
-            ->when($status !== 'all', fn ($q) => $q->where('status', $status))
-            ->orderByRaw("CASE status WHEN 'pending' THEN 1 WHEN 'active' THEN 2 ELSE 3 END")
-            ->latest()
-            ->paginate(20)
-            ->withQueryString();
+        $query = Cashier::with('node')->latest();
+        if (in_array($status, ['pending', 'active', 'rejected'])) {
+            $query->where('status', $status);
+        }
+
+        $cashiers = $query->paginate(15)->withQueryString();
 
         $stats = [
             'total'    => Cashier::count(),
-            'pending'  => Cashier::where('status', Cashier::STATUS_PENDING)->count(),
-            'active'   => Cashier::where('status', Cashier::STATUS_ACTIVE)->count(),
-            'rejected' => Cashier::where('status', Cashier::STATUS_REJECTED)->count(),
+            'pending'  => Cashier::where('status', 'pending')->count(),
+            'active'   => Cashier::where('status', 'active')->count(),
+            'rejected' => Cashier::where('status', 'rejected')->count(),
         ];
 
-        // Daftar node aktif beserta info kasir aktif yang sedang memegangnya (1 Node = 1 Kasir)
-        $nodes = Node::where('is_active', true)->orderBy('id')->get();
-        $assignedMap = Cashier::where('status', Cashier::STATUS_ACTIVE)
+        $nodes = Node::orderBy('name')->get();
+        $assignedMap = Cashier::where('status', 'active')
             ->whereNotNull('node_id')
-            ->pluck('name', 'node_id'); // [node_id => cashier_name]
+            ->pluck('name', 'node_id');
 
         return view('pages.cashiers', compact('cashiers', 'stats', 'status', 'nodes', 'assignedMap'));
     }
 
     public function approve(Request $request, Cashier $cashier)
     {
-        $data = $request->validate([
+        $request->validate([
             'node_id' => ['required', 'exists:nodes,id'],
-        ], [
-            'node_id.required' => 'Pilih satu Node penugasan untuk kasir ini.',
         ]);
 
-        // Pastikan 1 Node hanya dipegang oleh 1 Kasir aktif
-        $conflict = Cashier::where('status', Cashier::STATUS_ACTIVE)
-            ->where('node_id', $data['node_id'])
+        $taken = Cashier::where('status', 'active')
+            ->where('node_id', $request->node_id)
             ->where('id', '!=', $cashier->id)
-            ->first();
+            ->exists();
 
-        if ($conflict) {
-            $nodeName = Node::find($data['node_id'])?->name ?? "Node #{$data['node_id']}";
-            return back()->withErrors([
-                'node_id' => "Node {$nodeName} sudah dipegang oleh kasir aktif ({$conflict->name}). Nonaktifkan kasir lama atau pilih Node lain.",
-            ]);
+        if ($taken) {
+            return back()->withErrors(['node_id' => 'Node tersebut sudah dipegang oleh kasir aktif lain.']);
         }
 
         $cashier->update([
-            'node_id' => $data['node_id'],
-            'status'  => Cashier::STATUS_ACTIVE,
+            'status'  => 'active',
+            'node_id' => $request->node_id,
         ]);
 
-        return back()->with('success', "Kasir {$cashier->name} disetujui dan ditugaskan ke Node {$cashier->fresh()->node?->name}.");
+        $this->notifyShopStatus($cashier);
+
+        return back()->with('success', "Kasir {$cashier->name} disetujui dan ditetapkan ke node.");
     }
 
     public function reject(Cashier $cashier)
     {
-        // Lepas node_id saat ditolak/dinonaktifkan agar Node tersebut tersedia untuk kasir baru
         $cashier->update([
-            'status'  => Cashier::STATUS_REJECTED,
+            'status'  => 'rejected',
             'node_id' => null,
         ]);
 
-        return back()->with('success', "Akses kasir {$cashier->name} ditolak / dinonaktifkan dan Node dilepas.");
+        $this->notifyShopStatus($cashier);
+
+        return back()->with('success', "Akses kasir {$cashier->name} ditolak / dinonaktifkan.");
     }
 
     public function destroy(Cashier $cashier)
@@ -84,5 +78,23 @@ class CashierController extends Controller
         $cashier->delete();
 
         return back()->with('success', "Data kasir {$name} berhasil dihapus.");
+    }
+
+    private function notifyShopStatus(Cashier $cashier): void
+    {
+        $shopUrl = rtrim((string) env('SHOP_PUBLIC_URL', 'http://127.0.0.1:8080'), '/');
+        $apiKey  = (string) config('wids_shop.api_key', env('WIDS_SHOP_API_KEY'));
+
+        try {
+            Http::withToken($apiKey)
+                ->timeout(5)
+                ->post("{$shopUrl}/api/wids/cashiers/status", [
+                    'email'   => $cashier->email,
+                    'status'  => $cashier->status,
+                    'node_id' => $cashier->node_id,
+                ]);
+        } catch (\Throwable $e) {
+            // Biarkan tetap jalan meski server wids-shop sedang offline
+        }
     }
 }
