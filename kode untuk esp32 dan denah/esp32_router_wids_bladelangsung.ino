@@ -30,7 +30,7 @@ const char* AP_PASS = "";
 const uint8_t AP_HW_MAX_CLIENTS = 8;
 const bool AP_HIDDEN = false;
 
-const char* API_BASE   = "https://now-seem-nurses-stories.trycloudflare.com/api";
+const char* API_BASE   = "https://Linktunnel/api";
 const char* NODE_TOKEN = "wids_46cbad9aec0f41bb44657687f648ac49a6b9ceccc214e1dd";
 
 const bool DENY_ALL_WITHOUT_POLICY = false;
